@@ -8857,7 +8857,7 @@ async function bdAIContext(q){
   }catch(e){return '';}
 }
 
-var APP_VERSION='2.36.0',APP_BUILD_DATE='Nov 11, 2026';
+var APP_VERSION='2.37.0',APP_BUILD_DATE='Nov 11, 2026';
 (function(){function s(){var e=document.getElementById('sb-ver');if(e)e.textContent='Vantage v'+APP_VERSION+' · '+APP_BUILD_DATE;}s();document.addEventListener('DOMContentLoaded',s);})();
 
 </script>
@@ -14134,6 +14134,7 @@ BX.mirror=async function(t,code,rec,isNew,pathOv){
   var who=VG.uname(rec.author)||'',nm=(t==='fld_logs'?'Daily Log '+(rec.log_date||VG.today())+(who?' - '+who:''):'Note '+(rec.note_date||VG.today())+' - '+(rec.title||'')).replace(/[\\/:*?"<>|]+/g,'')+'.txt';
   texts.push({name:nm,text:lines.join('\n')});}
  if(!ups.length&&!texts.length)return;
+ if(pathOv==='skip')return;
  try{var pid=await BX.projId(code);if(!pid){showToast('Saved. It could not be copied to Build because this project has no Build folder yet (ask Operations).','#BA7517');return;}
   var path=(pathOv&&pathOv.length)?pathOv:BX.MAP[t],fid=await BX.folderId(pid,path),n=0;
   for(var i=0;i<ups.length;i++){var d=await sb.storage.from(VG.BUCKET).download(ups[i].path);if(d.error)throw d.error;
@@ -14151,21 +14152,30 @@ var oss=VG.shareSend;VG.shareSend=async function(){var pk=BX.curPick('fld_shares
 BX.openBuild=async function(code){var pid=await BX.projId(code);if(!pid){showToast('No Build folder for this project yet.','#BA7517');return;}VG.closeProject&&VG.closeProject();showPage('build');setTimeout(function(){bdOpen(pid);},700);};
 
 /* ---- folder picker: choose the Build subfolder wherever a file is saved ---- */
-BX.curPick=function(t){var e=document.getElementById('bx-folder');if(e&&e.value){try{return JSON.parse(e.value);}catch(x){}}return VG._bxPick&&VG._bxPick.t===t?VG._bxPick.path:null;};
+BX.curPick=function(t){var e=document.getElementById('bx-folder');if(e){if(e.value==='')return 'skip';if(e.value==='__create')return BX.MAP[t]||null;try{return JSON.parse(e.value);}catch(x){}}return VG._bxPick&&VG._bxPick.t===t?VG._bxPick.path:null;};
 BX.flat=function(tree,pre,out){(tree||[]).forEach(function(n){var pth=pre.concat([n.name]);out.push(pth);if(n.children)BX.flat(n.children,pth,out);});return out;};
 BX.fillPicker=async function(t,code){var sel=document.getElementById('bx-folder'),note=document.getElementById('bx-note');if(!sel)return;
- var paths=[],found=false,def=BX.MAP[t]||[];code=String(code||'').trim();
- try{if(code){var pq=await sb.from('build_projects').select('id').ilike('code',code).neq('status','Archived').limit(1);
-   if(pq.data&&pq.data[0]){var fr=await sb.from('build_folders').select('id,parent_id,name,sort_order').eq('project_id',pq.data[0].id).eq('is_deleted',false);var all=fr.data||[],by={};all.forEach(function(f){by[f.id]=f;});
-    all.forEach(function(f){var pth=[],c=f,g=0;while(c&&g++<12){pth.unshift(c.name);c=c.parent_id?by[c.parent_id]:null;}paths.push(pth);});
-    paths.sort(function(a,b){return a.join('/').localeCompare(b.join('/'));});found=paths.length>0;}}}catch(e){}
- if(!found)paths=BX.flat(typeof BD_STD!=='undefined'?BD_STD:[],[],[]);
- sel.innerHTML=paths.map(function(pa){return '<option value="'+esc(JSON.stringify(pa))+'">'+esc(pa.join(' / '))+'</option>';}).join('');
- var want=JSON.stringify(def),ix=paths.findIndex(function(pa){return JSON.stringify(pa)===want;});
- if(ix<0&&def.length){var o=document.createElement('option');o.value=JSON.stringify(def);o.textContent=def.join(' / ')+' (new)';sel.appendChild(o);ix=sel.options.length-1;}
- sel.selectedIndex=ix>=0?ix:0;VG._bxPick={t:t,path:JSON.parse(sel.value||'[]')};
- sel.onchange=function(){try{VG._bxPick={t:t,path:JSON.parse(this.value)};}catch(e){}};
- if(note)note.textContent=code?(found?'Build project '+code+' found. The file is also saved in this folder.':'No Build folder for '+code+' yet. One is created with the standard structure and the project name.'):'Pick a project first.';};
+ var tok=BX._tok=(BX._tok||0)+1,def=BX.MAP[t]||[],rows=[],pid=null;code=String(code||'').trim();
+ sel.innerHTML='<option value="">Loading folders...</option>';
+ try{if(code){var p=(VG.refs.projects||[]).find(function(x){return U(x.code)===U(code);});
+   if(p&&p.build_project_id)pid=p.build_project_id;
+   if(!pid){var pq=await sb.from('build_projects').select('id,code,status').ilike('code',code).limit(10);var m=(pq.data||[]).filter(function(x){return U(x.code)===U(code)&&x.status!=='Archived';});if(m[0])pid=m[0].id;}
+   if(pid){var fr=await sb.from('build_folders').select('id,parent_id,name,sort_order').eq('project_id',pid).eq('is_deleted',false);var all=fr.data||[],kids={};
+    all.forEach(function(f){var k=f.parent_id||'';(kids[k]=kids[k]||[]).push(f);});
+    var ids={};all.forEach(function(f){ids[f.id]=1;});
+    var walk=function(par,pre,depth){(kids[par]||[]).sort(function(x,y){return ((x.sort_order||0)-(y.sort_order||0))||String(x.name).localeCompare(String(y.name),undefined,{numeric:true});}).forEach(function(f){var pth=pre.concat([f.name]);rows.push({path:pth,depth:depth});walk(f.id,pth,depth+1);});};
+    walk('',[],0);
+    all.forEach(function(f){if(f.parent_id&&!ids[f.parent_id]&&!rows.some(function(r){return r.path[r.path.length-1]===f.name;}))rows.push({path:[f.name],depth:0});});}}}catch(e){console.warn('picker',e);}
+ if(tok!==BX._tok)return;
+ var h='';
+ if(!code){h='<option value="">Pick a project first</option>';}
+ else if(rows.length){h='<option value="">Do not copy to Build</option>'+rows.map(function(r){return '<option value="'+esc(JSON.stringify(r.path))+'">'+'   '.repeat(r.depth)+(r.depth?'↳ ':'')+esc(r.path[r.path.length-1])+'</option>';}).join('');}
+ else{h='<option value="">No folders yet</option>'+(def.length?'<option value="__create">+ Create the default folder structure and save in '+esc(def.join(' / '))+'</option>':'');}
+ sel.innerHTML=h;
+ if(rows.length){var want=JSON.stringify(def),ix=rows.findIndex(function(r){return JSON.stringify(r.path)===want;});if(ix<0&&def.length){var w1=JSON.stringify(def.slice(0,1));ix=rows.findIndex(function(r){return JSON.stringify(r.path)===w1;});}sel.selectedIndex=ix>=0?ix+1:0;}else sel.selectedIndex=0;
+ var upd=function(){var v=sel.value;VG._bxPick={t:t,path:v===''?'skip':(v==='__create'?def:JSON.parse(v))};};
+ upd();sel.onchange=upd;
+ if(note)note.textContent=!code?'Pick a project first.':(rows.length?'Showing the real folders of Build project '+code+'. The file is also saved in the folder you pick.':'This project has no folders in Build yet. Choose the last option to create the default structure, or leave it empty to skip.');};
 BX.pickerRow=function(){return '<div id="bx-row" style="margin:12px 0;padding:10px 12px;background:#f5f9ff;border:1px solid #d6e4f5;border-radius:10px"><label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px" for="bx-folder">Save file to Build folder</label><select id="bx-folder" style="width:100%;padding:7px 10px;border:1px solid #d6dce8;border-radius:8px"></select><div id="bx-note" style="font-size:11.5px;color:#778;margin-top:4px"></div></div>';};
 BX.inject=function(t,projSel,anchor){var pe=document.getElementById(projSel);if(!anchor||document.getElementById('bx-row'))return;
  anchor.insertAdjacentHTML('afterend',BX.pickerRow());VG._bxPick=null;
@@ -14258,6 +14268,7 @@ if(typeof _bd==='function')window.bdDeleteProject=async function(){
 var _pa=window.bdAIContext;if(typeof _pa==='function')window.bdAIContext=async function(q){var s='';try{s=await _pa(q);}catch(e){}
   return s+'\nProject deletion: only an admin can delete a project (Project Management > Projects > open project > Delete, or Build > project menu). Deleting removes the project and everything linked to its project code (team, schedule, budget, change orders, RFIs, submittals, expenses, bills, logs, photos, punch list, tests) plus its Build folder and files. Bids and proposals are kept. Managers cannot delete projects.';};
 })();
+var _pb=window.bdAIContext;if(typeof _pb==='function')window.bdAIContext=async function(q){var s='';try{s=await _pb(q);}catch(e){}return s+'\nThe Save file to Build folder dropdown shows the real folders of the selected project in Build, including folders users created. If the project has no folders it shows an empty list with an option to create the default structure. Choosing Do not copy to Build skips the copy.';};
 </script>
 <script id="vg-customers">
 /* ===== Sales > Customers = each sales person's own awarded projects, grouped by customer ===== */
