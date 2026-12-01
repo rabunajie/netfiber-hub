@@ -8857,7 +8857,7 @@ async function bdAIContext(q){
   }catch(e){return '';}
 }
 
-var APP_VERSION='2.34.0',APP_BUILD_DATE='Nov 11, 2026';
+var APP_VERSION='2.36.0',APP_BUILD_DATE='Nov 11, 2026';
 (function(){function s(){var e=document.getElementById('sb-ver');if(e)e.textContent='Vantage v'+APP_VERSION+' · '+APP_BUILD_DATE;}s();document.addEventListener('DOMContentLoaded',s);})();
 
 </script>
@@ -13259,7 +13259,8 @@ BP.ensureProject=async function(it){
  var code=String(it.ref).trim().toUpperCase(),b=it._bid||{};
  var ex=(VG.refs.projects||[]).find(function(p){return p.code===code;});if(ex)return ex;
  var st=/win|won|award/i.test(b.status||'')?'Awarded':'Bidding';
- var o={code:code,name:b.project||code,client:b.gc||null,type:typeOf(b)||null,status:st,address:b.address||null,city:b.city||null,state:b.state||null,bid_ref:b.ref,notes:b.notes||null,created_by:CU.id,updated_by:CU.id};if('zip' in b)o.zip=b.zip||null;
+ var pnm=null;try{var pq=await sb.from('proposals').select('project_name').eq('estimate_no',code).order('updated_at',{ascending:false}).limit(1);pnm=pq.data&&pq.data[0]&&pq.data[0].project_name;}catch(e){}
+ var o={code:code,name:pnm||b.project||code,client:b.gc||null,type:typeOf(b)||null,status:st,address:b.address||null,city:b.city||null,state:b.state||null,bid_ref:b.ref,notes:b.notes||null,created_by:CU.id,updated_by:CU.id};if('zip' in b)o.zip=b.zip||null;
  var r=await sb.from('vg_projects').insert(o).select().single();
  if(r.error){var q=await sb.from('vg_projects').select('*').eq('code',code).maybeSingle();if(q.data)return q.data;throw r.error;}
  VG.refs.projects.push(r.data);VG.bust('vg_projects');
@@ -14106,7 +14107,7 @@ BX.projId=async function(code){code=String(code||'').trim();if(!code)return null
  var p=(VG.refs.projects||[]).find(function(x){return U(x.code)===U(code);}),id=null;
  if(p&&p.build_project_id){var a=await sb.from('build_projects').select('id').eq('id',p.build_project_id).maybeSingle();if(a.data)id=a.data.id;}
  if(!id){var b=await sb.from('build_projects').select('id').ilike('code',code).limit(1);if(b.data&&b.data[0])id=b.data[0].id;}
- if(!id){var c=await sb.rpc('build_sync',{p_code:code});if(c&&c.data)id=c.data;}
+ if(!id){var c=await sb.rpc('build_ensure',{p_code:code});if(c&&c.data)id=c.data;}
  if(id)BX.cache[U(code)]=id;return id;};
 BX.folderId=async function(pid,path){var r=await sb.from('build_folders').select('id,parent_id,name').eq('project_id',pid).eq('is_deleted',false);
  var all=r.data||[],parent=null;
@@ -14123,10 +14124,10 @@ BX.put=async function(pid,fid,name,blob,mime,text){var id=bdId(),path=pid+'/'+id
  sb.from('build_projects').update({updated_at:now}).eq('id',pid).then(function(){},function(){});return row;};
 
 /* ---- where each kind of field record goes in the project's Build folders ---- */
-BX.MAP={fld_photos:['4.0 CONSTRUCTION','Photos'],fld_logs:['4.0 CONSTRUCTION','Daily Reports'],fld_notes:['4.0 CONSTRUCTION','Field Notes'],fld_shares:['7.0 REFERENCE, FORMS & TEMPLATES','Drawings'],fld_punch:['6.0 CLOSE OUT','Punch Lists'],fld_tests:['6.0 CLOSE OUT','Test Results']};
+BX.MAP={acc_expenses:['1.0 ACCOUNTING','Cost Reports'],acc_bills:['1.0 ACCOUNTING','Invoices'],ops_safety:['4.0 CONSTRUCTION','Safety'],eng_rfis:['4.0 CONSTRUCTION','RFIs'],eng_submittals:['2.0 PURCHASING','Submittals'],eng_designs:['7.0 REFERENCE, FORMS & TEMPLATES','Drawings'],eng_surveys:['0.0 HAND-OFF DOCS'],fld_photos:['4.0 CONSTRUCTION','Photos'],fld_logs:['4.0 CONSTRUCTION','Daily Reports'],fld_notes:['4.0 CONSTRUCTION','Field Notes'],fld_shares:['7.0 REFERENCE, FORMS & TEMPLATES','Drawings'],fld_punch:['6.0 CLOSE OUT','Punch Lists'],fld_tests:['6.0 CLOSE OUT','Test Results']};
 VG._ups=[];var oup=VG.upload;
 VG.upload=async function(file,folder,compress){var p=await oup.apply(this,arguments);try{VG._ups.push({path:p,name:(file&&file.name)||'file',type:(file&&file.type)||''});}catch(e){}return p;};
-BX.mirror=async function(t,code,rec,isNew){
+BX.mirror=async function(t,code,rec,isNew,pathOv){
  var ups=VG._ups.splice(0),texts=[];
  if(isNew&&(t==='fld_logs'||t==='fld_notes')){var S=VG.spec.tables[t],lines=[(t==='fld_logs'?'DAILY LOG':'FIELD NOTE')+' - '+code];
   S.cols.forEach(function(c){var v=rec[c.k];if(c.k==='project_code'||v==null||v==='')return;if(c.t==='user')v=VG.uname(v)||v;lines.push(c.l+': '+v);});
@@ -14134,20 +14135,48 @@ BX.mirror=async function(t,code,rec,isNew){
   texts.push({name:nm,text:lines.join('\n')});}
  if(!ups.length&&!texts.length)return;
  try{var pid=await BX.projId(code);if(!pid){showToast('Saved. It could not be copied to Build because this project has no Build folder yet (ask Operations).','#BA7517');return;}
-  var fid=await BX.folderId(pid,BX.MAP[t]),n=0;
+  var path=(pathOv&&pathOv.length)?pathOv:BX.MAP[t],fid=await BX.folderId(pid,path),n=0;
   for(var i=0;i<ups.length;i++){var d=await sb.storage.from(VG.BUCKET).download(ups[i].path);if(d.error)throw d.error;
    var nm=ups[i].name;if(/^image\//.test(ups[i].type)&&!/\.jpe?g$/i.test(nm))nm=nm.replace(/\.[^.]+$/,'')+'.jpg';
    await BX.put(pid,fid,(rec.title?String(rec.title).replace(/[\\/:*?"<>|]+/g,'')+' - ':'')+nm,d.data,d.data.type||ups[i].type,null);n++;}
   for(var k=0;k<texts.length;k++){await BX.put(pid,fid,texts[k].name,new Blob([texts[k].text],{type:'text/plain'}),'text/plain',texts[k].text);n++;}
-  showToast('Also saved to Build: '+BX.MAP[t].join(' / ')+(n>1?' ('+n+' files)':''),'#1D9E75');
+  showToast('Also saved to Build: '+path.join(' / ')+(n>1?' ('+n+' files)':''),'#1D9E75');
  }catch(e){console.warn('build mirror',e);showToast('Saved, but copying to Build failed: '+(e.message||e),'#BA7517');}};
 Object.keys(BX.MAP).forEach(function(t){if(t==='fld_photos')return;var h=VG.hooks[t]=VG.hooks[t]||{},oa=h.after;
- h.after=async function(saved,isNew,old){if(oa)await oa.apply(this,arguments);if(saved&&saved.project_code)await BX.mirror(t,saved.project_code,saved,isNew);};});
-var ops=VG.photoSave;VG.photoSave=async function(){var code=(document.getElementById('vp-proj')||{}).value;VG._ups=[];var r=await ops.apply(this,arguments);
- if(!document.getElementById('vp-go')&&code)await BX.mirror('fld_photos',code,{},false);else VG._ups=[];return r;};
-var oss=VG.shareSend;VG.shareSend=async function(){var code=(document.getElementById('vs-proj')||{}).value,title=(document.getElementById('vs-title')||{}).value;VG._ups=[];var r=await oss.apply(this,arguments);
- if(!document.getElementById('vs-go')&&code)await BX.mirror('fld_shares',code,{title:title},false);else VG._ups=[];return r;};
+ h.after=async function(saved,isNew,old){if(oa)await oa.apply(this,arguments);if(saved&&saved.project_code){var pk=VG._bxPick&&VG._bxPick.t===t?VG._bxPick.path:null;await BX.mirror(t,saved.project_code,saved,isNew,pk);}};});
+var ops=VG.photoSave;VG.photoSave=async function(){var code=(document.getElementById('vp-proj')||{}).value,pk=BX.curPick('fld_photos');VG._ups=[];var r=await ops.apply(this,arguments);
+ if(!document.getElementById('vp-go')&&code)await BX.mirror('fld_photos',code,{},false,pk);else VG._ups=[];return r;};
+var oss=VG.shareSend;VG.shareSend=async function(){var pk=BX.curPick('fld_shares'),code=(document.getElementById('vs-proj')||{}).value,title=(document.getElementById('vs-title')||{}).value;VG._ups=[];var r=await oss.apply(this,arguments);
+ if(!document.getElementById('vs-go')&&code)await BX.mirror('fld_shares',code,{title:title},false,pk);else VG._ups=[];return r;};
 BX.openBuild=async function(code){var pid=await BX.projId(code);if(!pid){showToast('No Build folder for this project yet.','#BA7517');return;}VG.closeProject&&VG.closeProject();showPage('build');setTimeout(function(){bdOpen(pid);},700);};
+
+/* ---- folder picker: choose the Build subfolder wherever a file is saved ---- */
+BX.curPick=function(t){var e=document.getElementById('bx-folder');if(e&&e.value){try{return JSON.parse(e.value);}catch(x){}}return VG._bxPick&&VG._bxPick.t===t?VG._bxPick.path:null;};
+BX.flat=function(tree,pre,out){(tree||[]).forEach(function(n){var pth=pre.concat([n.name]);out.push(pth);if(n.children)BX.flat(n.children,pth,out);});return out;};
+BX.fillPicker=async function(t,code){var sel=document.getElementById('bx-folder'),note=document.getElementById('bx-note');if(!sel)return;
+ var paths=[],found=false,def=BX.MAP[t]||[];code=String(code||'').trim();
+ try{if(code){var pq=await sb.from('build_projects').select('id').ilike('code',code).neq('status','Archived').limit(1);
+   if(pq.data&&pq.data[0]){var fr=await sb.from('build_folders').select('id,parent_id,name,sort_order').eq('project_id',pq.data[0].id).eq('is_deleted',false);var all=fr.data||[],by={};all.forEach(function(f){by[f.id]=f;});
+    all.forEach(function(f){var pth=[],c=f,g=0;while(c&&g++<12){pth.unshift(c.name);c=c.parent_id?by[c.parent_id]:null;}paths.push(pth);});
+    paths.sort(function(a,b){return a.join('/').localeCompare(b.join('/'));});found=paths.length>0;}}}catch(e){}
+ if(!found)paths=BX.flat(typeof BD_STD!=='undefined'?BD_STD:[],[],[]);
+ sel.innerHTML=paths.map(function(pa){return '<option value="'+esc(JSON.stringify(pa))+'">'+esc(pa.join(' / '))+'</option>';}).join('');
+ var want=JSON.stringify(def),ix=paths.findIndex(function(pa){return JSON.stringify(pa)===want;});
+ if(ix<0&&def.length){var o=document.createElement('option');o.value=JSON.stringify(def);o.textContent=def.join(' / ')+' (new)';sel.appendChild(o);ix=sel.options.length-1;}
+ sel.selectedIndex=ix>=0?ix:0;VG._bxPick={t:t,path:JSON.parse(sel.value||'[]')};
+ sel.onchange=function(){try{VG._bxPick={t:t,path:JSON.parse(this.value)};}catch(e){}};
+ if(note)note.textContent=code?(found?'Build project '+code+' found. The file is also saved in this folder.':'No Build folder for '+code+' yet. One is created with the standard structure and the project name.'):'Pick a project first.';};
+BX.pickerRow=function(){return '<div id="bx-row" style="margin:12px 0;padding:10px 12px;background:#f5f9ff;border:1px solid #d6e4f5;border-radius:10px"><label style="font-size:12px;font-weight:700;display:block;margin-bottom:4px" for="bx-folder">Save file to Build folder</label><select id="bx-folder" style="width:100%;padding:7px 10px;border:1px solid #d6dce8;border-radius:8px"></select><div id="bx-note" style="font-size:11.5px;color:#778;margin-top:4px"></div></div>';};
+BX.inject=function(t,projSel,anchor){var pe=document.getElementById(projSel);if(!anchor||document.getElementById('bx-row'))return;
+ anchor.insertAdjacentHTML('afterend',BX.pickerRow());VG._bxPick=null;
+ var go=function(){BX.fillPicker(t,pe&&pe.value);};if(pe)pe.addEventListener('change',go);go();};
+var oe3=VG.edit;VG.edit=async function(t){var r=await oe3.apply(this,arguments);
+ try{if(BX.MAP[t]&&t!=='fld_logs'&&t!=='fld_notes'&&VG._ed&&VG._ed.t===t){var S=VG.spec.tables[t],fc=S.cols.find(function(c){return c.t==='file';}),el=fc&&document.getElementById('vgf_'+fc.k);
+   var old=document.getElementById('bx-row');if(old)old.remove();if(el)BX.inject(t,'vgf_project_code',el.parentNode);}}catch(e){console.warn('picker',e);}return r;};
+[['photoDialog','fld_photos','vp-proj'],['shareDialog','fld_shares','vs-proj']].forEach(function(a){var o=VG[a[0]];if(typeof o!=='function')return;
+ VG[a[0]]=function(){var r=o.apply(this,arguments);setTimeout(function(){try{var pe=document.getElementById(a[2]);var old=document.getElementById('bx-row');if(old)old.remove();if(pe)BX.inject(a[1],a[2],pe.parentNode);}catch(e){}},120);return r;};});
+/* archived (merged) duplicates are hidden from the Build list */
+var orb2=window.renderBuild;window.renderBuild=async function(){var r=await orb2.apply(this,arguments);try{if(BD&&BD.projects){BD.projects=BD.projects.filter(function(p){return p.status!=='Archived';});bdPFilter();}}catch(e){}return r;};
 
 /* ---- Technician tabs ---- */
 var tdef=VG.def.vg_technician;tdef.sub='Your day, schedule, hours and assigned projects';
@@ -14176,7 +14205,58 @@ V.techProj=async function(host){
   +'<div class="vg-tabs" style="margin-bottom:10px">'+SUBS.map(function(s){return '<button class="'+(s[0]===cur[0]?'on':'')+'" onclick="TP.setSub(\''+s[0]+'\')">'+s[1]+'</button>';}).join('')+'</div><div id="tp-body"></div>';
  LC.wp=p.code;await VG.tbl(document.getElementById('tp-body'),cur[2],{});};
 var _pa=window.bdAIContext;if(typeof _pa==='function')window.bdAIContext=async function(q){var s='';try{s=await _pa(q);}catch(e){}
- return s+'\nTECHNICIAN: tabs are My Day, My Schedule, My Hours and My Projects. Inside a project: Daily Logs, Notes, Shared Drawings, Punch List, Cable Tests. Photos, drawings, reports and notes a tech saves are also filed automatically in that project\'s Build folders (Photos, Daily Reports, Field Notes, Drawings, Punch Lists, Test Results). BUILD: Admin and Operations create project folders (one per project code, no duplicates). Everyone on the project team (PM, Engineer, Tech, Sales, roster) automatically gets access to that project in Build and can work in it, but cannot create projects.';};
+ return s+'\nFILES: wherever a file is saved (photos, drawings, RFIs, submittals, bills, expenses, safety, punch, cable tests...) a Save to Build folder dropdown lets the user pick the subfolder. If a Build project with the same project code exists the file goes there; if not, one is created with the standard folders and the exact project name (proposal name first, then bid name). Duplicates are merged and wrong names fixed by SQL_build_sync.sql. TECHNICIAN: tabs are My Day, My Schedule, My Hours and My Projects. Inside a project: Daily Logs, Notes, Shared Drawings, Punch List, Cable Tests. Photos, drawings, reports and notes a tech saves are also filed automatically in that project\'s Build folders (Photos, Daily Reports, Field Notes, Drawings, Punch Lists, Test Results). BUILD: Admin and Operations create project folders (one per project code, no duplicates). Everyone on the project team (PM, Engineer, Tech, Sales, roster) automatically gets access to that project in Build and can work in it, but cannot create projects.';};
+})();
+</script>
+<script id="vg-projdel">
+/* v2.36 - only admins delete projects; delete wipes everything tied to the project code */
+(function(){
+var PD=window.PD={};
+PD.admin=function(){return !!(CP&&CP.group_name==='admin');};
+var _edit=VG.edit;
+VG.edit=async function(t,id,pre){
+  var r=await _edit.apply(this,arguments);
+  if(t==='vg_projects'&&!PD.admin()){setTimeout(function(){document.querySelectorAll('button.vg-btn.dng').forEach(function(b){if(/VG\.del\(/.test(b.getAttribute('onclick')||''))b.remove();});},0);}
+  return r;
+};
+var _del=VG.del;
+VG.del=async function(){
+  var ed=VG._ed;if(!ed||ed.t!=='vg_projects')return _del.apply(this,arguments);
+  if(!PD.admin()){alert('Only an admin can delete a project.');return;}
+  if(!guardWrite('You cannot delete in view-only mode.'))return;
+  var code=String(ed.row.code||'').trim(),name=String(ed.row.name||'');
+  var typed=prompt('Delete project '+code+' ('+name+')?\n\nThis permanently deletes the project and EVERYTHING linked to it: team, schedule, budget, change orders, RFIs, submittals, expenses, bills, logs, photos, punch list, tests, and its Build folder with all files.\nBids and proposals are kept.\n\nType the project code to confirm:');
+  if(typed===null)return;
+  if(typed.trim().toUpperCase()!==code.toUpperCase()){alert('Code did not match. Nothing was deleted.');return;}
+  var err=document.getElementById('vg-err');
+  try{
+    var paths=[],pids=[];
+    var bp=await sb.from('build_projects').select('id,code');
+    (bp.data||[]).forEach(function(p){if(String(p.code||'').toUpperCase()===code.toUpperCase())pids.push(p.id);});
+    if(ed.row.build_project_id&&pids.indexOf(ed.row.build_project_id)<0)pids.push(ed.row.build_project_id);
+    for(var i=0;i<pids.length;i++){
+      var vr=await sb.from('build_file_versions').select('storage_path').eq('project_id',pids[i]);(vr.data||[]).forEach(function(v){if(v.storage_path)paths.push(v.storage_path);});
+      var fr=await sb.from('build_files').select('storage_path').eq('project_id',pids[i]);(fr.data||[]).forEach(function(f){if(f.storage_path&&paths.indexOf(f.storage_path)<0)paths.push(f.storage_path);});
+    }
+    try{await logDeletionSnapshot('vg_projects',ed.id,'Deleted project',code+' '+name);}catch(e){}
+    var r=await sb.rpc('delete_project_cascade',{p_code:code});
+    if(r.error){if(err)err.textContent=r.error.message;else alert(r.error.message);return;}
+    for(var j=0;j<paths.length;j+=100){try{await sb.storage.from('build-files').remove(paths.slice(j,j+100));}catch(e){}}
+    try{await logAct('Deleted project','vg_projects',ed.id,code+' '+name+' (all linked records removed)');}catch(e){}
+  }catch(e){if(err)err.textContent=e.message;else alert(e.message);return;}
+  ['vg_projects','pm_team','build_projects'].forEach(function(x){try{VG.bust(x);}catch(e){}});
+  try{await VG.loadRefs(true);}catch(e){}
+  VG.close();VG.refresh('vg_projects');
+  try{if(typeof renderBuild==='function'&&document.getElementById('bd-body'))renderBuild();}catch(e){}
+  try{toast&&toast('Project '+code+' deleted');}catch(e){}
+};
+var _bd=window.bdDeleteProject;
+if(typeof _bd==='function')window.bdDeleteProject=async function(){
+  if(!PD.admin()){bdToast('Only an admin can delete a project.',true);return;}
+  return _bd.apply(this,arguments);
+};
+var _pa=window.bdAIContext;if(typeof _pa==='function')window.bdAIContext=async function(q){var s='';try{s=await _pa(q);}catch(e){}
+  return s+'\nProject deletion: only an admin can delete a project (Project Management > Projects > open project > Delete, or Build > project menu). Deleting removes the project and everything linked to its project code (team, schedule, budget, change orders, RFIs, submittals, expenses, bills, logs, photos, punch list, tests) plus its Build folder and files. Bids and proposals are kept. Managers cannot delete projects.';};
 })();
 </script>
 <script id="vg-customers">
