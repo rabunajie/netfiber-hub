@@ -8857,7 +8857,7 @@ async function bdAIContext(q){
   }catch(e){return '';}
 }
 
-var APP_VERSION='2.37.1',APP_BUILD_DATE='Nov 11, 2026';
+var APP_VERSION='2.38.0',APP_BUILD_DATE='Nov 11, 2026';
 (function(){function s(){var e=document.getElementById('sb-ver');if(e)e.textContent='Vantage v'+APP_VERSION+' · '+APP_BUILD_DATE;}s();document.addEventListener('DOMContentLoaded',s);})();
 
 </script>
@@ -14222,58 +14222,6 @@ V.techProj=async function(host){
 var _pa=window.bdAIContext;if(typeof _pa==='function')window.bdAIContext=async function(q){var s='';try{s=await _pa(q);}catch(e){}
  return s+'\nFILES: wherever a file is saved (photos, drawings, RFIs, submittals, bills, expenses, safety, punch, cable tests...) a Save to Build folder dropdown lets the user pick the subfolder. If a Build project with the same project code exists the file goes there; if not, one is created with the standard folders and the exact project name (proposal name first, then bid name). Duplicates are merged and wrong names fixed by SQL_build_sync.sql. TECHNICIAN: tabs are My Day, My Schedule, My Hours and My Projects. Inside a project: Daily Logs, Notes, Shared Drawings, Punch List, Cable Tests. Photos, drawings, reports and notes a tech saves are also filed automatically in that project\'s Build folders (Photos, Daily Reports, Field Notes, Drawings, Punch Lists, Test Results). BUILD: Admin and Operations create project folders (one per project code, no duplicates). Everyone on the project team (PM, Engineer, Tech, Sales, roster) automatically gets access to that project in Build and can work in it, but cannot create projects.';};
 })();
-</script>
-<script id="vg-projdel">
-/* v2.36 - only admins delete projects; delete wipes everything tied to the project code */
-(function(){
-var PD=window.PD={};
-PD.admin=function(){return !!(CP&&CP.group_name==='admin');};
-var _edit=VG.edit;
-VG.edit=async function(t,id,pre){
-  var r=await _edit.apply(this,arguments);
-  if(t==='vg_projects'&&!PD.admin()){setTimeout(function(){document.querySelectorAll('button.vg-btn.dng').forEach(function(b){if(/VG\.del\(/.test(b.getAttribute('onclick')||''))b.remove();});},0);}
-  return r;
-};
-var _del=VG.del;
-VG.del=async function(){
-  var ed=VG._ed;if(!ed||ed.t!=='vg_projects')return _del.apply(this,arguments);
-  if(!PD.admin()){alert('Only an admin can delete a project.');return;}
-  if(!guardWrite('You cannot delete in view-only mode.'))return;
-  var code=String(ed.row.code||'').trim(),name=String(ed.row.name||'');
-  var typed=prompt('Delete project '+code+' ('+name+')?\n\nThis permanently deletes the project and EVERYTHING linked to it: team, schedule, budget, change orders, RFIs, submittals, expenses, bills, logs, photos, punch list, tests, and its Build folder with all files.\nBids and proposals are kept.\n\nType the project code to confirm:');
-  if(typed===null)return;
-  if(typed.trim().toUpperCase()!==code.toUpperCase()){alert('Code did not match. Nothing was deleted.');return;}
-  var err=document.getElementById('vg-err');
-  try{
-    var paths=[],pids=[];
-    var bp=await sb.from('build_projects').select('id,code');
-    (bp.data||[]).forEach(function(p){if(String(p.code||'').toUpperCase()===code.toUpperCase())pids.push(p.id);});
-    if(ed.row.build_project_id&&pids.indexOf(ed.row.build_project_id)<0)pids.push(ed.row.build_project_id);
-    for(var i=0;i<pids.length;i++){
-      var vr=await sb.from('build_file_versions').select('storage_path').eq('project_id',pids[i]);(vr.data||[]).forEach(function(v){if(v.storage_path)paths.push(v.storage_path);});
-      var fr=await sb.from('build_files').select('storage_path').eq('project_id',pids[i]);(fr.data||[]).forEach(function(f){if(f.storage_path&&paths.indexOf(f.storage_path)<0)paths.push(f.storage_path);});
-    }
-    try{await logDeletionSnapshot('vg_projects',ed.id,'Deleted project',code+' '+name);}catch(e){}
-    var r=await sb.rpc('delete_project_cascade',{p_code:code});
-    if(r.error){if(err)err.textContent=r.error.message;else alert(r.error.message);return;}
-    for(var j=0;j<paths.length;j+=100){try{await sb.storage.from('build-files').remove(paths.slice(j,j+100));}catch(e){}}
-    try{await logAct('Deleted project','vg_projects',ed.id,code+' '+name+' (all linked records removed)');}catch(e){}
-  }catch(e){if(err)err.textContent=e.message;else alert(e.message);return;}
-  ['vg_projects','pm_team','build_projects'].forEach(function(x){try{VG.bust(x);}catch(e){}});
-  try{await VG.loadRefs(true);}catch(e){}
-  VG.close();VG.refresh('vg_projects');
-  try{if(typeof renderBuild==='function'&&document.getElementById('bd-body'))renderBuild();}catch(e){}
-  try{toast&&toast('Project '+code+' deleted');}catch(e){}
-};
-var _bd=window.bdDeleteProject;
-if(typeof _bd==='function')window.bdDeleteProject=async function(){
-  if(!PD.admin()){bdToast('Only an admin can delete a project.',true);return;}
-  return _bd.apply(this,arguments);
-};
-var _pa=window.bdAIContext;if(typeof _pa==='function')window.bdAIContext=async function(q){var s='';try{s=await _pa(q);}catch(e){}
-  return s+'\nProject deletion: only an admin can delete a project (Project Management > Projects > open project > Delete, or Build > project menu). Deleting removes the project and everything linked to its project code (team, schedule, budget, change orders, RFIs, submittals, expenses, bills, logs, photos, punch list, tests) plus its Build folder and files. Bids and proposals are kept. Managers cannot delete projects.';};
-})();
-var _pb=window.bdAIContext;if(typeof _pb==='function')window.bdAIContext=async function(q){var s='';try{s=await _pb(q);}catch(e){}return s+'\nThe Save file to Build folder dropdown shows the real folders of the selected project in Build, including folders users created. If the project has no folders it shows an empty list with an option to create the default structure. Choosing Do not copy to Build skips the copy.';};
 </script>
 <script id="vg-customers">
 /* ===== Sales > Customers = each sales person's own awarded projects, grouped by customer ===== */
