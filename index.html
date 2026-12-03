@@ -8857,7 +8857,7 @@ async function bdAIContext(q){
   }catch(e){return '';}
 }
 
-var APP_VERSION='2.38.1',APP_BUILD_DATE='Nov 11, 2026';
+var APP_VERSION='2.38.2',APP_BUILD_DATE='Nov 11, 2026';
 (function(){function s(){var e=document.getElementById('sb-ver');if(e)e.textContent='Vantage v'+APP_VERSION+' · '+APP_BUILD_DATE;}s();document.addEventListener('DOMContentLoaded',s);})();
 
 </script>
@@ -13156,7 +13156,7 @@ BP.show=async function(){
  var r=c.el.getBoundingClientRect();
  box.style.left=Math.max(8,r.left)+'px';box.style.top=(r.bottom+4)+'px';box.style.minWidth=Math.max(320,r.width)+'px';box.style.maxWidth='520px';
  box.innerHTML=(q.trim()?'':'<div class="bp-h">Recent bids - or keep typing</div>')
-  +(items.length?items.map(function(b,i){return '<div class="bp-i'+(i===0?' on':'')+'" data-i="'+i+'"><div><span class="bp-r">'+E(b.ref||'')+'</span> <span class="bp-p">'+E(b.project||'')+'</span></div><div class="bp-s">'+E([b.gc,[b.city,b.state].filter(Boolean).join(', '),b.status].filter(Boolean).join(' · '))+'</div></div>';}).join(''):'<div class="bp-e">No matching bid in Bid Opportunities. You can still type the details yourself.</div>');
+  +(items.length?items.map(function(b,i){return '<div class="bp-i'+(i===0?' on':'')+'" data-i="'+i+'"><div><span class="bp-r">'+E(b.ref||'')+'</span> <span class="bp-p">'+E(b.project||'')+'</span>'+(b._vp?' <span style="font-size:10.5px;font-weight:700;color:#1D7A55;background:#e3f5ec;border-radius:8px;padding:1px 7px;margin-left:4px">Already in Project Management</span>':(b._bid?' <span style="font-size:10.5px;font-weight:700;color:#8a5a00;background:#fff1d6;border-radius:8px;padding:1px 7px;margin-left:4px">Not in Project Management yet</span>':''))+'</div><div class="bp-s">'+E([b.gc,[b.city,b.state].filter(Boolean).join(', '),b.status].filter(Boolean).join(' · '))+'</div></div>';}).join(''):'<div class="bp-e">No matching bid in Bid Opportunities. You can still type the details yourself.</div>');
  box.style.display='block';
 };
 BP.mark=function(){if(!BP.box)return;[].slice.call(BP.box.querySelectorAll('.bp-i')).forEach(function(n,i){n.classList.toggle('on',i===BP.idx);if(i===BP.idx&&n.scrollIntoView)n.scrollIntoView({block:'nearest'});});};
@@ -13275,6 +13275,12 @@ if(window.VG&&VG.edit){
   try{
    var S=VG.spec.tables[t];
    if(!S||t==='vg_projects'||!(VG._ed&&VG._ed.t===t))return r;
+   if(!S._bpHook){S._bpHook=1;var hk0=VG.hooks[t]=VG.hooks[t]||{},ob=hk0.before;
+    hk0.before=async function(o2,isNew,old){
+     var cols=S.cols.filter(function(c){return c.t==='project';});
+     for(var q=0;q<cols.length;q++){var se=document.getElementById('vgf_'+cols[q].k);
+      if(se&&se._pend&&String(se.value).toUpperCase()===String(se._pend.ref||'').trim().toUpperCase()){var np=await BP.ensureProject(se._pend);se._pend=null;o2[cols[q].k]=np.code;}}
+     return ob?ob.apply(this,arguments):undefined;};}
    S.cols.forEach(function(c){
     if(c.t!=='project')return;
     var sel=document.getElementById('vgf_'+c.k);if(!sel||sel._bpw)return;sel._bpw=1;
@@ -13282,12 +13288,18 @@ if(window.VG&&VG.edit){
     sel.parentNode.insertBefore(inp,sel);
     var info=document.createElement('div');info.className='bp-info';info.style.cssText='font-size:11px;color:#1B5E9B;margin-top:3px';sel.parentNode.appendChild(info);
     function upd(){var p=(VG.refs.projects||[]).find(function(x){return x.code===sel.value;});info.textContent=p?('Linked: '+p.code+' - '+p.name+(p.client?' · '+p.client:'')):'';}
-    sel.addEventListener('change',upd);upd();
+    sel.addEventListener('change',function(){if(sel._pend&&sel.value!==String(sel._pend.ref||'').trim().toUpperCase())sel._pend=null;});sel.addEventListener('change',upd);upd();
     BP.attach(inp,{list:BP.projList,onPick:async function(it){
      try{
-      if(!it._vp){var cc=String(it.ref||'').trim().toUpperCase(),ex0=(VG.refs.projects||[]).find(function(x){return String(x.code).toUpperCase()===cc;});
-       if(ex0)it._vp=ex0;
-       else if(!confirm("This project isn't in Project Management yet. Create it?\n\n"+it.ref+(it.project?' - '+it.project:'')))return;}
+      var cc=String(it.ref||'').trim().toUpperCase(),ex0=it._vp||(VG.refs.projects||[]).find(function(x){return String(x.code).toUpperCase()===cc;});
+      if(!ex0){var op0=[].find.call(sel.options,function(o){return o.value===cc;});
+       if(!op0){op0=document.createElement('option');op0.value=cc;sel.appendChild(op0);}
+       op0.textContent=cc+' - '+(it.project||'')+' (will be created in Project Management on Save)';
+       sel.value=cc;sel._pend=it;inp.value='';info.textContent='Will be created in Project Management when you click Save.';
+       try{sel.dispatchEvent(new Event('change'));}catch(e){}
+       S.cols.forEach(function(k){var f=FILL[k.k];if(!f||k.t==='project')return;var el=document.getElementById('vgf_'+k.k);var v=f(it);if(el&&v&&!String(el.value||'').trim())el.value=v;});
+       return;}
+      it._vp=ex0;sel._pend=null;
       var p=await BP.ensureProject(it);
       if(![].some.call(sel.options,function(o){return o.value===p.code;})){var op=document.createElement('option');op.value=p.code;op.textContent=p.code+' - '+p.name;sel.appendChild(op);}
       sel.value=p.code;inp.value='';upd();try{sel.dispatchEvent(new Event('change'));}catch(e){}
