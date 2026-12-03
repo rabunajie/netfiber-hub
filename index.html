@@ -8857,7 +8857,7 @@ async function bdAIContext(q){
   }catch(e){return '';}
 }
 
-var APP_VERSION='2.39.0',APP_BUILD_DATE='Nov 11, 2026';
+var APP_VERSION='2.39.1',APP_BUILD_DATE='Nov 11, 2026';
 (function(){function s(){var e=document.getElementById('sb-ver');if(e)e.textContent='Vantage v'+APP_VERSION+' · '+APP_BUILD_DATE;}s();document.addEventListener('DOMContentLoaded',s);})();
 
 </script>
@@ -13978,7 +13978,7 @@ LC.bar=async function(page){
  var pg=document.querySelector('#main-content .vg-page');if(!pg||document.getElementById('lc-bar'))return;
  await VG.loadRefs();var priv=LC._priv,list=LC._list||[];
  var cur=LC.proj(LC.wp),tm=cur?await LC.teamRows():[],m=cur?LC.members(cur,tm):{};
- var d=document.createElement('div');d.id='lc-bar';d.style.cssText='display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#fff;border:1px solid #e4e8f0;border-radius:10px;padding:9px 12px;margin:0 0 12px;font-size:12.5px';
+ var d=document.createElement('div');d.id='lc-bar';d.style.cssText='display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#fff;border:1px solid #cfe0f5;border-left:4px solid #1B5E9B;border-radius:9px;padding:9px 12px;margin:0 0 10px;font-size:12.5px';
  d.innerHTML='<b>Project</b><select id="lc-sel" style="min-width:230px"><option value="">'+(priv?'All projects':'All my projects')+'</option>'+list.map(function(p){return '<option value="'+E(p.code)+'"'+(p.code===LC.wp?' selected':'')+'>'+E(p.code+' - '+(p.name||''))+'</option>';}).join('')+'</select>'
   +(cur?'<span>'+VG.badge(cur.status)+'</span><span style="color:#556">PM: <b>'+E(VG.uname(cur.pm_id)||'none')+'</b> &middot; Team: '+Object.keys(m).map(function(id){return E(VG.uname(id))+' ('+E(m[id][0])+')';}).slice(0,6).join(', ')+'</span><span style="flex:1"></span><a href="#" onclick="LC.lifeDlg(\''+E(cur.code)+'\');return false">Lifecycle</a>'+(LC.canManage(cur)?' <a href="#" onclick="LC.teamDlg(\''+E(cur.code)+'\');return false">Team</a>':''):'<span style="color:#667">Everything you add here is saved to the project you pick. Choose one to work inside it.</span>');
  var tabs=pg.querySelector('.vg-tabs');pg.insertBefore(d,tabs);
@@ -13986,8 +13986,8 @@ LC.bar=async function(page){
 LC.initWP=async function(){await VG.loadRefs();var mine=await LC.myProjects(),priv=AP.role()==='admin'||AP.isMgr()||AP.role()==='sales',list=priv?(VG.refs.projects||[]).filter(function(p){return ['Lost','Bidding'].indexOf(p.status)<0;}):mine.map(function(x){return x.p;});
  if(LC.wp&&!list.some(function(p){return p.code===LC.wp;}))LC.wp='';
  if(!LC.wp&&!priv&&list.length===1&&!ls('vg_wp_off'))LC.wp=list[0].code;LC._list=list;LC._priv=priv;};
-var ore=VG.render;VG.render=async function(page){if(MODS_BAR[page]){try{await LC.initWP();}catch(e){}}var r=await ore.apply(this,arguments);try{if(MODS_BAR[page]&&!(VG.cur&&VG.cur.tab==='dash'))await LC.bar(page);}catch(e){console.warn('proj bar',e);}
- try{var pgx=document.querySelector('#main-content .vg-page');if(pgx)pgx.classList.toggle('lc-dashtab',!!(MODS_BAR[page]&&VG.cur&&VG.cur.tab==='dash'));}catch(e){}return r;};
+var ore=VG.render;VG.render=async function(page){if(MODS_BAR[page]){try{await LC.initWP();}catch(e){}}var r=await ore.apply(this,arguments);try{if(MODS_BAR[page])await LC.bar(page);}catch(e){console.warn('proj bar',e);}
+return r;};
 var oed=VG.edit;VG.edit=async function(t,id){var r=await oed.apply(this,arguments);
  try{if(LC.wp&&VG._ed&&VG._ed.t===t&&VG._ed.isNew&&t!=='vg_projects'){var s=document.getElementById('vgf_project_code');if(s&&!s.value){if(![].some.call(s.options,function(o){return o.value===LC.wp;})){var op=document.createElement('option');op.value=LC.wp;op.textContent=LC.wp;s.appendChild(op);}s.value=LC.wp;}}}catch(e){}return r;};
 ['photoDialog','shareDialog'].forEach(function(n){var o=VG[n];if(typeof o==='function')VG[n]=function(code,x){return o.call(this,code||LC.wp||undefined,x);};});
@@ -13995,6 +13995,7 @@ var oed=VG.edit;VG.edit=async function(t,id){var r=await oed.apply(this,argument
 
 /* ---------- Dashboard: My Projects ---------- */
 LC.paintDash=async function(){
+ var old=document.getElementById('lc-mine');if(old)old.remove();return;
  var mc=document.getElementById('main-content');if(!mc||!CU||!CU.id)return;if(!document.getElementById('lc-mine')){var d=document.createElement('div');d.id='lc-mine';mc.insertBefore(d,mc.firstChild);}
  var box=document.getElementById('lc-mine');
  try{await VG.loadRefs();var mine=await LC.myProjects(),priv=AP.role()==='admin'||AP.isMgr();
@@ -14085,8 +14086,7 @@ var ogo=AP.go;AP.go=function(id){var n=AP.notifs.find(function(x){return x.id===
  return ogo.apply(this,arguments);};
 setInterval(function(){try{if(AP._started&&!LC._aw){LC._aw=1;LC.refreshAwards();}}catch(e){}},4000);
 
-var st=document.createElement('style');st.textContent='#lc-mine{margin:0 0 16px}.lc-hd{display:flex;gap:10px;align-items:baseline;margin-bottom:8px}.lc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}.lc-card{background:#fff;border:1px solid #e4e8f0;border-radius:10px;padding:10px 12px;cursor:pointer}.lc-card:hover{box-shadow:0 4px 14px rgba(20,40,80,.12)}.lc-n{font-size:13px;margin:3px 0}.lc-s{font-size:11.5px;color:#667}';
-st.textContent+='.lc-dashtab .vg-kpis{display:none}';
+var st=document.createElement('style');st.textContent='#lc-mine{margin:0 0 16px}.lc-hd{display:flex;gap:10px;align-items:baseline;margin-bottom:8px}.lc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px}.lc-card{background:#fff;border:1px solid #dde3ee;border-left:4px solid #1B5E9B;border-radius:10px;padding:10px 12px;cursor:pointer}.lc-card:hover{box-shadow:0 4px 14px rgba(20,40,80,.12)}.lc-n{font-size:13px;margin:3px 0}.lc-s{font-size:11.5px;color:#667}';
 document.head.appendChild(st);
 
 /* ---------- AI knowledge ---------- */
