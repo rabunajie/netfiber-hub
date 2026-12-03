@@ -8857,7 +8857,7 @@ async function bdAIContext(q){
   }catch(e){return '';}
 }
 
-var APP_VERSION='2.39.1',APP_BUILD_DATE='Nov 11, 2026';
+var APP_VERSION='2.39.2',APP_BUILD_DATE='Nov 11, 2026';
 (function(){function s(){var e=document.getElementById('sb-ver');if(e)e.textContent='Vantage v'+APP_VERSION+' · '+APP_BUILD_DATE;}s();document.addEventListener('DOMContentLoaded',s);})();
 
 </script>
@@ -13978,8 +13978,8 @@ LC.bar=async function(page){
  var pg=document.querySelector('#main-content .vg-page');if(!pg||document.getElementById('lc-bar'))return;
  await VG.loadRefs();var priv=LC._priv,list=LC._list||[];
  var cur=LC.proj(LC.wp),tm=cur?await LC.teamRows():[],m=cur?LC.members(cur,tm):{};
- var d=document.createElement('div');d.id='lc-bar';d.style.cssText='display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#fff;border:1px solid #cfe0f5;border-left:4px solid #1B5E9B;border-radius:9px;padding:9px 12px;margin:0 0 10px;font-size:12.5px';
- d.innerHTML='<b>Project</b><select id="lc-sel" style="min-width:230px"><option value="">'+(priv?'All projects':'All my projects')+'</option>'+list.map(function(p){return '<option value="'+E(p.code)+'"'+(p.code===LC.wp?' selected':'')+'>'+E(p.code+' - '+(p.name||''))+'</option>';}).join('')+'</select>'
+ var d=document.createElement('div');d.id='lc-bar';d.style.cssText='display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#fff;border:1px solid #e4e8f0;border-radius:10px;padding:8px 14px;margin:0 0 12px;font-size:12.5px';
+ d.innerHTML='<b style="color:#445">Project</b><select id="lc-sel" style="min-width:230px;padding:5px 9px;border:1px solid #d6dce8;border-radius:8px;background:#fff;font-size:12.5px"><option value="">'+(priv?'All projects':'All my projects')+'</option>'+list.map(function(p){return '<option value="'+E(p.code)+'"'+(p.code===LC.wp?' selected':'')+'>'+E(p.code+' - '+(p.name||''))+'</option>';}).join('')+'</select>'
   +(cur?'<span>'+VG.badge(cur.status)+'</span><span style="color:#556">PM: <b>'+E(VG.uname(cur.pm_id)||'none')+'</b> &middot; Team: '+Object.keys(m).map(function(id){return E(VG.uname(id))+' ('+E(m[id][0])+')';}).slice(0,6).join(', ')+'</span><span style="flex:1"></span><a href="#" onclick="LC.lifeDlg(\''+E(cur.code)+'\');return false">Lifecycle</a>'+(LC.canManage(cur)?' <a href="#" onclick="LC.teamDlg(\''+E(cur.code)+'\');return false">Team</a>':''):'<span style="color:#667">Everything you add here is saved to the project you pick. Choose one to work inside it.</span>');
  var tabs=pg.querySelector('.vg-tabs');pg.insertBefore(d,tabs);
  d.querySelector('#lc-sel').onchange=function(){if(!this.value)ls('vg_wp_off','1');else ls('vg_wp_off',null);LC.setWP(this.value);};};
