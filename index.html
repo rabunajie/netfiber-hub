@@ -8857,7 +8857,7 @@ async function bdAIContext(q){
   }catch(e){return '';}
 }
 
-var APP_VERSION='2.38.0',APP_BUILD_DATE='Nov 11, 2026';
+var APP_VERSION='2.38.1',APP_BUILD_DATE='Nov 11, 2026';
 (function(){function s(){var e=document.getElementById('sb-ver');if(e)e.textContent='Vantage v'+APP_VERSION+' · '+APP_BUILD_DATE;}s();document.addEventListener('DOMContentLoaded',s);})();
 
 </script>
@@ -13285,9 +13285,12 @@ if(window.VG&&VG.edit){
     sel.addEventListener('change',upd);upd();
     BP.attach(inp,{list:BP.projList,onPick:async function(it){
      try{
+      if(!it._vp){var cc=String(it.ref||'').trim().toUpperCase(),ex0=(VG.refs.projects||[]).find(function(x){return String(x.code).toUpperCase()===cc;});
+       if(ex0)it._vp=ex0;
+       else if(!confirm("This project isn't in Project Management yet. Create it?\n\n"+it.ref+(it.project?' - '+it.project:'')))return;}
       var p=await BP.ensureProject(it);
       if(![].some.call(sel.options,function(o){return o.value===p.code;})){var op=document.createElement('option');op.value=p.code;op.textContent=p.code+' - '+p.name;sel.appendChild(op);}
-      sel.value=p.code;inp.value='';upd();
+      sel.value=p.code;inp.value='';upd();try{sel.dispatchEvent(new Event('change'));}catch(e){}
       S.cols.forEach(function(k){var f=FILL[k.k];if(!f||k.t==='project')return;var el=document.getElementById('vgf_'+k.k);var v=f(p);if(el&&v&&!String(el.value||'').trim())el.value=v;});
      }catch(e){console.warn('project pick',e);if(typeof bdToast==='function')bdToast('Could not link project: '+((e&&e.message)||e),true);}
     }});
