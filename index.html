@@ -8857,7 +8857,7 @@ async function bdAIContext(q){
   }catch(e){return '';}
 }
 
-var APP_VERSION='2.40.5',APP_BUILD_DATE='Nov 11, 2026';
+var APP_VERSION='2.40.6',APP_BUILD_DATE='Nov 11, 2026';
 (function(){function s(){var e=document.getElementById('sb-ver');if(e)e.textContent='Vantage v'+APP_VERSION+' · '+APP_BUILD_DATE;}s();document.addEventListener('DOMContentLoaded',s);})();
 
 </script>
@@ -9173,6 +9173,7 @@ async function aiStreamReply(resp,typing){
   }
   function schedule(){if(!pending){pending=true;(window.requestAnimationFrame||setTimeout)(paint);}}
   function finish(){if(bubble){bubble.classList.remove('live');}paint();}
+  var diag={t:{},stop:''};
   var ct=(resp.headers&&resp.headers.get&&resp.headers.get('content-type'))||'';
   // ---- real streaming ----
   if(resp.ok&&resp.body&&ct.indexOf('text/event-stream')>=0){
@@ -9182,6 +9183,7 @@ async function aiStreamReply(resp,typing){
         if(line.indexOf('data:')!==0)return;
         var js=line.slice(5).trim();if(!js||js==='[DONE]')return;
         var ev;try{ev=JSON.parse(js);}catch(e){return;}
+        (diag.t[ev.type]=1);if(ev.type==='message_delta'&&ev.delta&&ev.delta.stop_reason)diag.stop=ev.delta.stop_reason;if(ev.type==='content_block_start'&&ev.content_block)diag.t['block:'+ev.content_block.type]=1;
         if(ev.type==='content_block_delta'&&ev.delta&&ev.delta.type==='text_delta'&&ev.delta.text){ensure();text+=ev.delta.text;schedule();}
         else if(ev.type==='error'){throw new Error((ev.error&&ev.error.message)||'The AI stream stopped');}
       });
@@ -9198,14 +9200,15 @@ async function aiStreamReply(resp,typing){
       if(!text){if(typing&&typing.parentNode)typing.remove();throw e;}
       text+='\n\n(Connection interrupted — this answer may be incomplete.)';
     }
-    if(!text)text=FALLBACK;
+    if(!text){if(typing&&typing.parentNode)typing.remove();console.warn('AI stream empty',diag);throw new Error('The AI returned no text (stop: '+(diag.stop||'none')+'; events: '+(Object.keys(diag.t).join(', ')||'none')+')');}
     ensure();finish();return text;
   }
   // ---- fallback: whole answer arrives at once -> reveal it as typing ----
   var data=await resp.json();
   if(typing&&typing.parentNode)typing.remove();
   if(data.error)throw new Error(data.error.message||JSON.stringify(data.error));
-  var full=(data.content&&data.content[0]&&data.content[0].text)||FALLBACK;
+  var full=(data.content||[]).filter(function(b){return b&&b.type==='text'&&b.text;}).map(function(b){return b.text;}).join('\n\n');
+  if(!full){console.warn('AI reply empty',data);throw new Error('The AI returned no text (stop: '+(data.stop_reason||'none')+'; blocks: '+((data.content||[]).map(function(b){return b&&b.type;}).join(', ')||'none')+')');}
   ensure();
   var i=0,step=Math.max(3,Math.ceil(full.length/220));
   await new Promise(function(done){(function tick(){i=Math.min(full.length,i+step);text=full.slice(0,i);paint();if(i<full.length)setTimeout(tick,18);else done();})();});
