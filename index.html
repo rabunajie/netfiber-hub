@@ -4536,17 +4536,14 @@ async function sendAIMessage(){
     var PROXY = 'https://vaubqkmsjsgfqeqbqbvy.supabase.co/functions/v1/ai-proxy';
     var SB_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InZhdWJxa21zanNnZnFlcWJxYnZ5Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NzY5MDQxNzAsImV4cCI6MjA5MjQ4MDE3MH0.FjZ6oK-6fG_T38oZDGukAVj7cBJsarGh8Stwp14wCZM';
     var _tok=SB_ANON;try{var _ss=await sb.auth.getSession();if(_ss&&_ss.data&&_ss.data.session&&_ss.data.session.access_token)_tok=_ss.data.session.access_token;}catch(e){}
-    var resp = await fetch(PROXY,{
-      method:'POST',
-      headers:{'Content-Type':'application/json','Authorization':'Bearer '+_tok,'apikey':SB_ANON},
-      body:JSON.stringify({
-        model:'claude-sonnet-5-5',
-        max_tokens:8000,
-        stream:true,
-        system: sysPrompt,
-        messages: messages
-      })
-    });
+    async function _chatGo(think){
+      var bd={model:'claude-sonnet-5-5',max_tokens:8000,stream:true,system:sysPrompt,messages:messages};
+      if(!think)bd.thinking={type:'disabled'};
+      return fetch(PROXY,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+_tok,'apikey':SB_ANON},body:JSON.stringify(bd)});
+    }
+    var resp = await _chatGo(!!window._aiThinkOn);
+    if(!resp.ok&&!window._aiThinkOn){var _et='';try{_et=await resp.clone().text();}catch(e){}
+      if(/thinking|extra input|unrecognized|not permitted|unknown (field|param)/i.test(_et)){window._aiThinkOn=true;resp=await _chatGo(true);}}
     // Shows the answer live, word by word (real streaming; falls back to a typing effect)
     var reply = await aiStreamReply(resp, typing);
     _aiChat.push({role:'assistant', content:reply});
@@ -6675,8 +6672,19 @@ async function bdCallAI(system,messages,max){
   var KEY=(typeof SB_KEY!=='undefined')?SB_KEY:'';
   var tok=KEY;try{var ss=await sb.auth.getSession();if(ss&&ss.data&&ss.data.session&&ss.data.session.access_token)tok=ss.data.session.access_token;}catch(e){}
   var prov=(window.AIP&&AIP._prov)||'';window.AIP&&(AIP._calls=AIP._calls||{},AIP._calls[prov||'claude']=(AIP._calls[prov||'claude']||0)+1);if(prov)PROXY='https://vaubqkmsjsgfqeqbqbvy.supabase.co/functions/v1/ai-multi';
-  var resp=await fetch(PROXY,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tok,'apikey':KEY},body:JSON.stringify(prov?{provider:prov,max_tokens:Math.min(8000,(max||1200)+3000),system:system,messages:messages}:{model:'claude-sonnet-5-5',max_tokens:Math.min(8000,(max||1200)+3000),system:system,messages:messages})});
-  var data=null;try{data=await resp.json();}catch(e){data=null;}
+  var _mt=Math.min(8000,(max||1200)+3000);
+  async function _go(think){
+   var body=prov?{provider:prov,max_tokens:_mt,system:system,messages:messages}:{model:'claude-sonnet-5-5',max_tokens:_mt,system:system,messages:messages};
+   if(!prov&&!think)body.thinking={type:'disabled'};
+   var ac=(typeof AbortController!=='undefined')?new AbortController():null,tm=ac?setTimeout(function(){ac.abort();},130000):null,rs,dt=null;
+   try{rs=await fetch(PROXY,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tok,'apikey':KEY},body:JSON.stringify(body),signal:ac?ac.signal:undefined});}
+   catch(er){if(tm)clearTimeout(tm);if(er&&er.name==='AbortError')throw new Error('AI proxy timeout (no answer in 130 seconds)');throw er;}
+   try{dt=await rs.json();}catch(er){dt=null;}
+   if(tm)clearTimeout(tm);
+   return {resp:rs,data:dt};}
+  var _r=await _go(!!window._aiThinkOn);
+  if(!prov&&!window._aiThinkOn&&_r.data&&_r.data.error&&/thinking|extra input|unrecognized|not permitted|unknown (field|param)/i.test(JSON.stringify(_r.data.error))){window._aiThinkOn=true;_r=await _go(true);}
+  var resp=_r.resp,data=_r.data;
   if(!data)throw new Error('AI proxy timeout / gateway error (HTTP '+resp.status+')');
   if(data.error)throw new Error(data.error.message||JSON.stringify(data.error));
   if(!resp.ok&&!data.content)throw new Error('AI proxy timeout / gateway error (HTTP '+resp.status+')');
@@ -8859,7 +8867,7 @@ async function bdAIContext(q){
   }catch(e){return '';}
 }
 
-var APP_VERSION='2.41.1',APP_BUILD_DATE='Nov 11, 2026';
+var APP_VERSION='2.41.2',APP_BUILD_DATE='Nov 11, 2026';
 (function(){function s(){var e=document.getElementById('sb-ver');if(e)e.textContent='Vantage v'+APP_VERSION+' · '+APP_BUILD_DATE;}s();document.addEventListener('DOMContentLoaded',s);})();
 
 </script>
@@ -9302,7 +9310,7 @@ async function ai(sys,content,max){
  var last;
  for(var i=0;i<4;i++){
   try{return await bdCallAI(sys,[{role:'user',content:content}],max||3000);}
-  catch(e){last=e;var m=String(e&&e.message||e);if(/rate|429|too many|overload|529|busy|timeout|fetch|gateway|50[234]/i.test(m)&&i<3){await sleep(7000*(i+1));continue;}throw e;}
+  catch(e){last=e;var m=String(e&&e.message||e);if(/rate|429|too many|overload|529|busy|timeout|fetch|gateway|50[234]/i.test(m)&&i<(/timeout|gateway|50[234]/i.test(m)?1:3)){await sleep(7000*(i+1));continue;}throw e;}
  }
  throw last;
 }
