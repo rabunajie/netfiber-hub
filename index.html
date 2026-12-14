@@ -8857,7 +8857,7 @@ async function bdAIContext(q){
   }catch(e){return '';}
 }
 
-var APP_VERSION='2.40.8',APP_BUILD_DATE='Nov 11, 2026';
+var APP_VERSION='2.41.0',APP_BUILD_DATE='Nov 11, 2026';
 (function(){function s(){var e=document.getElementById('sb-ver');if(e)e.textContent='Vantage v'+APP_VERSION+' · '+APP_BUILD_DATE;}s();document.addEventListener('DOMContentLoaded',s);})();
 
 </script>
@@ -14311,6 +14311,43 @@ CB.scan=function(){[].forEach.call(document.querySelectorAll('#main-content sele
  if(s.id==='lc-sel'||(s.classList.contains('vg-in')&&/^All (my )?projects$/i.test(s.options[0].textContent.trim())))CB.enhance(s);});};
 var pend=false;new MutationObserver(function(){if(pend)return;pend=true;requestAnimationFrame(function(){pend=false;try{CB.scan();}catch(e){}});}).observe(document.body,{childList:true,subtree:true});
 var _pa=window.bdAIContext;if(typeof _pa==='function')window.bdAIContext=async function(q){var s='';try{s=await _pa(q);}catch(e){}return s+'\nProject dropdowns (the Project bar and the All projects filters) are searchable: click to see the full list, or just type part of the project number or name and the list narrows and sorts with the best matches first. Arrow keys and Enter also work.';};
+})();
+</script>
+<script id="vg-bidref">
+/* v2.41 - New Bid: Ref # is generated automatically (GC<yy>-<trade>-<next number>) */
+(function(){
+function yy(){return String(new Date().getFullYear()).slice(-2);}
+async function nextRef(trade){
+ var pre='GC'+yy()+'-'+trade+'-',mx=0,re=new RegExp('^'+pre+'(\\d+)\\s*$','i');
+ async function scan(tbl,col){try{var from=0,step=1000;for(;;){var r=await sb.from(tbl).select(col).ilike(col,pre+'%').range(from,from+step-1);var d=r.data||[];d.forEach(function(x){var m=String(x[col]||'').trim().match(re);if(m)mx=Math.max(mx,parseInt(m[1],10));});if(d.length<step)break;from+=step;}}catch(e){console.warn('nextRef',tbl,e);}}
+ await scan('bids','ref');await scan('vg_projects','code');
+ return pre+(mx+1);}
+window.nextBidRef=nextRef;
+var _open=window.openBidModal;
+window.openBidModal=async function(){
+ await _open.apply(this,arguments);
+ try{
+  var ref=document.getElementById('bm-ref'),row=ref&&ref.parentNode;if(!row)return;
+  var w=document.getElementById('bm-trade-wrap');
+  if(!w){w=document.createElement('div');w.id='bm-trade-wrap';w.style.cssText='display:flex;gap:6px;margin-top:5px;align-items:center;font-size:11.5px;color:#667';
+   w.innerHTML='<span>Trade</span><select autocomplete="off" id="bm-trade" style="padding:4px 8px;border:1px solid #d6dce8;border-radius:7px;font-size:12px"><option value="22">22 - Comm (data cabling)</option><option value="23">23 - AV</option><option value="24">24 - Security</option></select><span id="bm-trade-note" style="color:#889"></span>';
+   row.appendChild(w);
+   w.querySelector('select').addEventListener('change',function(){gen();});}
+  w.style.display='flex';
+  var f=document.getElementById('bid-trade'),t=f&&/^(22|23|24)$/.test(f.value)?f.value:'22';
+  document.getElementById('bm-trade').value=t;
+  ref.placeholder='Generating...';
+  await gen();
+ }catch(e){console.warn('bid ref',e);}
+};
+async function gen(){
+ var ref=document.getElementById('bm-ref'),t=document.getElementById('bm-trade'),n=document.getElementById('bm-trade-note');if(!ref||!t)return;
+ var tok=gen._t=(gen._t||0)+1;
+ var r=await nextRef(t.value);if(tok!==gen._t)return;
+ ref.value=r;ref.placeholder='GC'+yy()+'-22-xxx';if(n)n.textContent='Ref # is generated automatically. You can still edit it.';}
+var _edit=window.editBid;
+window.editBid=async function(){var w=document.getElementById('bm-trade-wrap');if(w)w.style.display='none';return _edit.apply(this,arguments);};
+var _pa=window.bdAIContext;if(typeof _pa==='function')window.bdAIContext=async function(q){var s='';try{s=await _pa(q);}catch(e){}return s+'\nNew Bid: the Ref # (project code) is generated automatically as GC + year + trade + next number, for example GC26-22-2 after GC26-22-1. The user picks the trade (22 Comm, 23 AV, 24 Security) and fills in the rest.';};
 })();
 </script>
 <script id="vg-customers">
