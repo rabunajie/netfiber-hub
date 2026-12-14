@@ -4541,7 +4541,7 @@ async function sendAIMessage(){
       headers:{'Content-Type':'application/json','Authorization':'Bearer '+_tok,'apikey':SB_ANON},
       body:JSON.stringify({
         model:'claude-sonnet-5-5',
-        max_tokens:1000,
+        max_tokens:6000,
         stream:true,
         system: sysPrompt,
         messages: messages
@@ -6675,7 +6675,7 @@ async function bdCallAI(system,messages,max){
   var KEY=(typeof SB_KEY!=='undefined')?SB_KEY:'';
   var tok=KEY;try{var ss=await sb.auth.getSession();if(ss&&ss.data&&ss.data.session&&ss.data.session.access_token)tok=ss.data.session.access_token;}catch(e){}
   var prov=(window.AIP&&AIP._prov)||'';window.AIP&&(AIP._calls=AIP._calls||{},AIP._calls[prov||'claude']=(AIP._calls[prov||'claude']||0)+1);if(prov)PROXY='https://vaubqkmsjsgfqeqbqbvy.supabase.co/functions/v1/ai-multi';
-  var resp=await fetch(PROXY,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tok,'apikey':KEY},body:JSON.stringify(prov?{provider:prov,max_tokens:max||1200,system:system,messages:messages}:{model:'claude-sonnet-5-5',max_tokens:max||1200,system:system,messages:messages})});
+  var resp=await fetch(PROXY,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tok,'apikey':KEY},body:JSON.stringify(prov?{provider:prov,max_tokens:Math.min(8000,(max||1200)+3000),system:system,messages:messages}:{model:'claude-sonnet-5-5',max_tokens:Math.min(8000,(max||1200)+3000),system:system,messages:messages})});
   var data=null;try{data=await resp.json();}catch(e){data=null;}
   if(!data)throw new Error('AI proxy timeout / gateway error (HTTP '+resp.status+')');
   if(data.error)throw new Error(data.error.message||JSON.stringify(data.error));
@@ -8857,7 +8857,7 @@ async function bdAIContext(q){
   }catch(e){return '';}
 }
 
-var APP_VERSION='2.40.6',APP_BUILD_DATE='Nov 11, 2026';
+var APP_VERSION='2.40.7',APP_BUILD_DATE='Nov 11, 2026';
 (function(){function s(){var e=document.getElementById('sb-ver');if(e)e.textContent='Vantage v'+APP_VERSION+' · '+APP_BUILD_DATE;}s();document.addEventListener('DOMContentLoaded',s);})();
 
 </script>
