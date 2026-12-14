@@ -4540,7 +4540,7 @@ async function sendAIMessage(){
       method:'POST',
       headers:{'Content-Type':'application/json','Authorization':'Bearer '+_tok,'apikey':SB_ANON},
       body:JSON.stringify({
-        model:'claude-sonnet-4-5',
+        model:'claude-sonnet-5-5',
         max_tokens:1000,
         stream:true,
         system: sysPrompt,
@@ -6675,7 +6675,7 @@ async function bdCallAI(system,messages,max){
   var KEY=(typeof SB_KEY!=='undefined')?SB_KEY:'';
   var tok=KEY;try{var ss=await sb.auth.getSession();if(ss&&ss.data&&ss.data.session&&ss.data.session.access_token)tok=ss.data.session.access_token;}catch(e){}
   var prov=(window.AIP&&AIP._prov)||'';window.AIP&&(AIP._calls=AIP._calls||{},AIP._calls[prov||'claude']=(AIP._calls[prov||'claude']||0)+1);if(prov)PROXY='https://vaubqkmsjsgfqeqbqbvy.supabase.co/functions/v1/ai-multi';
-  var resp=await fetch(PROXY,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tok,'apikey':KEY},body:JSON.stringify(prov?{provider:prov,max_tokens:max||1200,system:system,messages:messages}:{model:'claude-sonnet-4-5',max_tokens:max||1200,system:system,messages:messages})});
+  var resp=await fetch(PROXY,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tok,'apikey':KEY},body:JSON.stringify(prov?{provider:prov,max_tokens:max||1200,system:system,messages:messages}:{model:'claude-sonnet-5-5',max_tokens:max||1200,system:system,messages:messages})});
   var data=null;try{data=await resp.json();}catch(e){data=null;}
   if(!data)throw new Error('AI proxy timeout / gateway error (HTTP '+resp.status+')');
   if(data.error)throw new Error(data.error.message||JSON.stringify(data.error));
@@ -8857,7 +8857,7 @@ async function bdAIContext(q){
   }catch(e){return '';}
 }
 
-var APP_VERSION='2.40.3',APP_BUILD_DATE='Nov 11, 2026';
+var APP_VERSION='2.40.5',APP_BUILD_DATE='Nov 11, 2026';
 (function(){function s(){var e=document.getElementById('sb-ver');if(e)e.textContent='Vantage v'+APP_VERSION+' · '+APP_BUILD_DATE;}s();document.addEventListener('DOMContentLoaded',s);})();
 
 </script>
@@ -13005,7 +13005,7 @@ AIP.xcheck=async function(job,C){
  var okRuns=runs.filter(function(r){return r.ok;});
  var lib=window._aipLib||[],out=[];
  var d={project:C.pname,ref:C.ref,runs:[]};
- var cl={prov:'claude',name:'Claude',model:'claude-sonnet-4-5',ok:true,items:itemsOf(C.gen).length,total:priceOf(C.gen),totals:C.totals,gen:C.gen};
+ var cl={prov:'claude',name:'Claude',model:'claude-sonnet-5-5',ok:true,items:itemsOf(C.gen).length,total:priceOf(C.gen),totals:C.totals,gen:C.gen};
  var fin=C.gen,ref={};
  if(okRuns.length){
   await P.step(job,'Cross-check',95,'Claude is comparing all proposals and settling the differences');
@@ -13990,7 +13990,11 @@ var ore=VG.render;VG.render=async function(page){
  /* keep the same Project bar when switching tabs: put it back the instant the new page appears (no flicker, no reload) */
  var keep=document.getElementById('lc-bar'),mcx=document.getElementById('main-content'),mo=null;
  if(keep&&MODS_BAR[page]&&mcx&&keep.getAttribute('data-wp')===(LC.wp||'')){
-  mo=new MutationObserver(function(){var pg=mcx.querySelector('.vg-page'),tb=pg&&pg.querySelector('.vg-tabs');if(pg&&tb&&!document.getElementById('lc-bar')){pg.insertBefore(keep,tb);}if(document.getElementById('lc-bar')){mo.disconnect();mo=null;}});
+  var oldPg=mcx.querySelector('.vg-page');
+  mo=new MutationObserver(function(){var pg=mcx.querySelector('.vg-page'),tb=pg&&pg.querySelector('.vg-tabs');
+   if(!pg||!tb||pg===oldPg)return;
+   if(keep.parentNode!==pg)pg.insertBefore(keep,tb);
+   mo.disconnect();mo=null;});
   mo.observe(mcx,{childList:true,subtree:true});}
  if(MODS_BAR[page]){try{await LC.initWP();}catch(e){}}
  try{return await _vgRender2(page);}finally{if(mo){mo.disconnect();}}};
