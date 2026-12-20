@@ -951,6 +951,14 @@ body.view-only button[onclick*="Remove"]{
       <div class="frow"><label>POC Name</label><input autocomplete="off" id="bm-poc"></div>
       <div class="frow"><label>Email</label><input autocomplete="off" id="bm-email"></div>
       <div class="frow"><label>Phone</label><input autocomplete="off" id="bm-phone"></div>
+      <div class="frow bm-er" style="display:none"><label>Form 470 Application #</label><input autocomplete="off" id="bm-e470" placeholder="e.g. 260012345"></div>
+      <div class="frow bm-er" style="display:none"><label>Number of Schools (open campuses) <span style="font-weight:400;color:#889">- type a number to override</span></label><input autocomplete="off" id="bm-eschools" type="number" min="0" step="1"></div>
+      <div class="frow bm-er" style="display:none"><label>Total Enrollment (students) <span style="font-weight:400;color:#889">- type a number to override</span></label><input autocomplete="off" id="bm-estudents" type="number" min="0" step="1"></div>
+      <div class="frow bm-er" style="display:none;grid-column:1/-1"><div id="bm-einfo" style="font-size:11.5px;color:#556;background:#f5f8fc;border:1px solid #e0e6f0;border-radius:8px;padding:8px 10px;line-height:1.5"></div></div>
+      <div class="frow bm-er" style="display:none"><label>Allowable Contract Date</label><input autocomplete="off" id="bm-eallow" type="date"></div>
+      <div class="frow bm-er" style="display:none"><label>Link to the USAC Record</label><input autocomplete="off" id="bm-eurl" placeholder="https://..."></div>
+      <div class="frow bm-er" style="display:none;grid-column:1/-1"><label>Services Requested</label><textarea autocomplete="off" id="bm-eservices" rows="3" placeholder="What the district asked for on the 470"></textarea></div>
+      <div class="frow bm-er" style="display:none;grid-column:1/-1"><div style="font-size:11.5px;color:#7a4b00;background:#fff6e0;border:1px solid #f0d9a6;border-radius:8px;padding:8px 10px;line-height:1.55"><b>E-Rate bidding rules.</b> During the bidding window, contact the district <b>only through the person named on the Form 470</b>. No gifts or favors to district staff. Price must be the highest-weighted factor in the district's evaluation.</div></div>
       <div class="frow"><label>Price ($)</label><input autocomplete="off" id="bm-price" type="number" step="0.01" value="0"></div>
       <div class="frow"><label>Cost ($)</label><input autocomplete="off" id="bm-cost" type="number" step="0.01" value="0"></div>
       <div class="frow"><label>Due Date</label><input autocomplete="off" id="bm-due" type="date"></div>
@@ -1606,6 +1614,9 @@ function fmt$(n){return'$'+Number(n||0).toLocaleString('en-US',{minimumFractionD
 function fmt2$(n){return'$'+Number(n||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});}
 function fmtD(d){if(!d)return'—';return new Date(d+'T00:00:00').toLocaleDateString('en-US',{month:'short',day:'numeric',year:'2-digit'});}
 function ddiff(d){if(!d)return 999;return Math.round((new Date(d+'T00:00:00')-today)/86400000);}
+// E-Rate bids / district contacts are kept out of the company numbers unless the All / E-Rate toggle is used
+function kpiBids(a){try{return (window.KPI&&KPI.pick)?KPI.pick(a||[]):(a||[]);}catch(e){return a||[];}}
+function nonER(a){return (a||[]).filter(function(x){return !x||x.source_tag!=='E-Rate';});}
 // Shared rule for "my tasks": admins see everything; everyone else sees only tasks
 // they created themselves or that are assigned to them by name. Used by both the
 // To-Do page itself and the dashboard/sidebar badges, so counts always match what's
@@ -1625,7 +1636,7 @@ function filterMyTasks(tasks){
 // GC Watchlist shows only the GCs the CURRENT user has personally claimed (starred_by = my id).
 // Starring in GC Contacts claims a GC (removes it from that list); un-starring in the
 // Watchlist releases it back to GC Contacts for anyone to claim.
-function unclaimedGCs(){return (_gcs||[]).filter(function(g){return !g.starred_by;});}
+function unclaimedGCs(){return (_gcs||[]).filter(function(g){return !g.starred_by&&((window._gcErateView)?g.source_tag==='E-Rate':g.source_tag!=='E-Rate');});}
 function myWatchlistGCs(){return (_gcs||[]).filter(function(g){return g.starred_by&&CU&&g.starred_by===CU.id;});}
 function updateGCSidebarBadges(){
   var unclaimed=unclaimedGCs();
@@ -1818,7 +1829,7 @@ async function renderDashboard(){
     sb.from('tasks').select('*'),
     sb.from('gc_contacts').select('*')
   ]);
-  const bids=bidsR||[];const tasks=filterMyTasks(tasksR||[]);const gcs=gcsR||[];
+  const bids=kpiBids(bidsR||[]);const tasks=filterMyTasks(tasksR||[]);const gcs=nonER(gcsR||[]);
   const wins=bids.filter(b=>b.status==='Win'||b.status==='Won');
   const overdueFollowups=bids.filter(b=>b.fu_next_date&&ddiff(b.fu_next_date)<0&&b.status!=='Win'&&b.status!=='Lost');
   const tasksDueToday=tasks.filter(t=>!t.done&&t.deadline&&ddiff(t.deadline)<=0);
@@ -2133,6 +2144,7 @@ async function loadBids(){
     if(b.assigned_to && profMap[b.assigned_to]) b.assigned_name=profMap[b.assigned_to];
     return b;
   });
+  window._bidsAll=_bids;_bids=_bids.filter(function(b){return (window._bidKind==='erate')===(b.bid_type==='erate');});
   // drop selections for bids that no longer exist
   var _ids={};_bids.forEach(function(b){_ids[b.id]=1;});Object.keys(_bidSel).forEach(function(k){if(!_ids[k])delete _bidSel[k];});
   // KPI boxes
@@ -2541,16 +2553,18 @@ async function editBid(id){const {data:r}=await sb.from('bids').select('*').eq('
 var statusEl=document.getElementById('bm-status');var statusValid=['Under Review','Bid Sent','Win','Lost'];if(!statusValid.includes(statusEl.value))statusEl.value='Under Review';document.getElementById('bm-gc').value=r.gc||'';document.getElementById('bm-tdlr').value=r.tdlr_no||'';document.getElementById('bm-address').value=r.address||'';document.getElementById('bm-city').value=r.city||'';document.getElementById('bm-state').value=r.state||'';document.getElementById('bm-zip').value=r.zip||'';document.getElementById('bm-gcstatus').value=r.gc_status||'Not Checked Yet';_origGcStatus=r.gc_status||null;document.getElementById('bm-poc').value=r.poc||'';document.getElementById('bm-email').value=r.email||'';document.getElementById('bm-phone').value=r.phone||'';document.getElementById('bm-price').value=r.price||0;document.getElementById('bm-cost').value=r.cost||0;document.getElementById('bm-due').value=r.due_date||'';document.getElementById('bm-ping').value=r.last_ping||'';document.getElementById('bm-notes').value=r.notes||'';document.getElementById('bm-scope').value=r.scope||'';await loadUsersDropdown('bm-assigned',r.assigned_to||null);document.getElementById('bid-modal').classList.add('open');}
 function bdZipWarn(){try{alert('The bid was saved WITHOUT the ZIP code, because the database does not have the ZIP column yet.\n\nRun SQL_zip_code.sql once in the Supabase SQL Editor, then save the bid again.');}catch(e){}}
 async function saveBid(){if(!guardWrite('You cannot save bids in view-only mode.'))return;const price=parseFloat(document.getElementById('bm-price').value)||0;const cost=parseFloat(document.getElementById('bm-cost').value)||0;const statusVal=document.getElementById('bm-status').value;const obj={ref:document.getElementById('bm-ref').value,source:document.getElementById('bm-source').value,project:document.getElementById('bm-project').value,status:statusVal,gc:document.getElementById('bm-gc').value,poc:document.getElementById('bm-poc').value,email:document.getElementById('bm-email').value,phone:document.getElementById('bm-phone').value,price,cost,profit:price-cost,due_date:document.getElementById('bm-due').value||null,last_ping:document.getElementById('bm-ping').value||null,notes:document.getElementById('bm-notes').value,scope:document.getElementById('bm-scope').value,tdlr_no:document.getElementById('bm-tdlr').value.trim()||null,address:document.getElementById('bm-address').value.trim()||null,city:document.getElementById('bm-city').value.trim()||null,state:(document.getElementById('bm-state').value.trim().toUpperCase())||null,zip:(document.getElementById('bm-zip').value.trim())||null,gc_status:document.getElementById('bm-gcstatus').value,assigned_to:document.getElementById('bm-assigned').value||null,updated_by:CU.id,updated_at:new Date().toISOString()};if(document.getElementById('bm-gcstatus').value!==_origGcStatus)obj.gc_status_updated=new Date().toISOString();
+  if(window._erateObj){var _eo=window._erateObj();if(_eo===false)return;Object.assign(obj,_eo);}
   if(editBidId){
     let _ur=await sb.from('bids').update(obj).eq('id',editBidId).select().single();if(_ur.error&&/zip/i.test(_ur.error.message||'')){delete obj.zip;bdZipWarn();_ur=await sb.from('bids').update(obj).eq('id',editBidId).select().single();}const updatedRow=_ur.data,upErr=_ur.error;
-    if(upErr){console.error('Save bid error:',upErr);alert('Error saving bid: '+upErr.message);return;}
+    if(upErr){console.error('Save bid error:',upErr);alert(window._erateErr?_erateErr(upErr):'Error saving bid: '+upErr.message);return;}
     await logAct('Updated bid','bids',editBidId,`Updated ${obj.ref}`);
   }else{
     obj.created_by=CU.id;
     let _ir=await sb.from('bids').insert(obj).select().single();if(_ir.error&&/zip/i.test(_ir.error.message||'')){delete obj.zip;bdZipWarn();_ir=await sb.from('bids').insert(obj).select().single();}const data=_ir.data,insErr=_ir.error;
-    if(insErr){console.error('Insert bid error:',insErr);alert('Error saving bid: '+insErr.message);return;}
+    if(insErr){console.error('Insert bid error:',insErr);alert(window._erateErr?_erateErr(insErr):'Error saving bid: '+insErr.message);return;}
     await logAct('Added bid','bids',data?.id,`Added ${obj.ref} - ${obj.project}`);
   }
+  try{if(window._erateContact)await _erateContact(obj);}catch(e){console.warn('erate contact',e);}
   closeModal('bid-modal');
   await loadBids();}
 async function delBid(id,name){if(!confirm(`Delete bid "${name}"?`))return;await logDeletionSnapshot('bids',id,'Deleted bid',name);await sb.from('bids').delete().eq('id',id);await loadBids();}
@@ -2570,6 +2584,7 @@ async function renderGC(){
   <option value="call_due">📞 Phone Follow-Up Due</option>
   <option value="uncontacted">📭 Uncontacted</option>
   <option value="no_reply">💬 Did Not Reply</option>
+  <option value="erate">🏫 E-Rate districts</option>
 </select>
     </div>
     <div class="tbl-wrap" style="overflow-x:auto">
@@ -4338,11 +4353,12 @@ function renderAIAdvisor(){
 async function buildAIStats(){
   var el = document.getElementById('ai-stats-panel');
   if(!el) return;
-  var bids = _bids || [];
+  var bids = window._bidsAll || _bids || [];
   if(!bids.length){
-    var res = await sb.from('bids').select('status,price,cost,source,fu_next_date,fu_status,assigned_to,created_at');
+    var res = await sb.from('bids').select('status,price,cost,source,fu_next_date,fu_status,assigned_to,created_at,bid_type');
     bids = res.data || [];
   }
+  bids = kpiBids(bids);
   var won   = bids.filter(function(b){return b.status==='Win';});
   var lost  = bids.filter(function(b){return b.status==='Lost';});
   var sent  = bids.filter(function(b){return b.status==='Bid Sent';});
@@ -4415,11 +4431,12 @@ function aiTypingIndicator(){
 }
 
 async function buildAIContext(){
-  var bids = _bids || [];
+  var bids = window._bidsAll || _bids || [];
   if(!bids.length){
     var r = await sb.from('bids').select('*').order('created_at',{ascending:false});
     bids = r.data || [];
   }
+  bids = kpiBids(bids);
   var won   = bids.filter(function(b){return b.status==='Win';});
   var lost  = bids.filter(function(b){return b.status==='Lost';});
   var sent  = bids.filter(function(b){return b.status==='Bid Sent';});
@@ -4451,7 +4468,7 @@ async function buildAIContext(){
   });
 
   var gcsR=await sb.from('gc_contacts').select('*');
-  var allGCs=gcsR.data||[];
+  var allGCs=nonER(gcsR.data||[]);
   var profRes2=await sb.from('profiles').select('id,full_name');
   var profMap2={};
   (profRes2.data||[]).forEach(function(p){if(p.id)profMap2[p.id]=p.full_name||'';});
@@ -4586,7 +4603,7 @@ async function renderPipeline(){
   var months=parseInt((document.getElementById('pipeline-range')||{value:'6'}).value)||6;
   var now=new Date(),cutoff=months===0?new Date('2020-01-01'):new Date(now.getFullYear(),now.getMonth()-months+1,1);
   var br=await sb.from('bids').select('*'),gr=await sb.from('gc_contacts').select('*');
-  var bids=br.data||[],gcs=gr.data||[];
+  var bids=kpiBids(br.data||[]),gcs=nonER(gr.data||[]);
   var nM=months===0?24:months,labels=[];
   for(var m=nM-1;m>=0;m--){var d=new Date(now.getFullYear(),now.getMonth()-m,1);labels.push(d.toLocaleString('en-US',{month:'short',year:'2-digit'}));}
   function gl(ds){if(!ds)return null;return new Date(ds).toLocaleString('en-US',{month:'short',year:'2-digit'});}
@@ -8867,7 +8884,7 @@ async function bdAIContext(q){
   }catch(e){return '';}
 }
 
-var APP_VERSION='2.41.2',APP_BUILD_DATE='Nov 11, 2026';
+var APP_VERSION='2.42.2',APP_BUILD_DATE='Nov 11, 2026';
 (function(){function s(){var e=document.getElementById('sb-ver');if(e)e.textContent='Vantage v'+APP_VERSION+' · '+APP_BUILD_DATE;}s();document.addEventListener('DOMContentLoaded',s);})();
 
 </script>
@@ -9850,6 +9867,7 @@ AIP.runJob=async function(job){
    }
   }
   AIP._gcn='';AIP._gcd=null;
+  if(bid&&bid.bid_type==='erate'&&window.ER&&ER.RULES)lessons=(lessons?lessons+'\n\n':'')+ER.RULES;
   if(bid&&job.mode!=='training'){
    try{AIP._gcn=await AIP.gcNotesOf(bid.ref)||'';}catch(e){AIP._gcn='';}
    if(AIP._gcn.trim()){await step(job,'Reading the GC notes first',6,'Reading the GC email / notes ('+AIP._gcn.length+' characters) before the project documents');AIP._gcd=await AIP.digestGcNotes(AIP._gcn);}
@@ -9888,6 +9906,7 @@ AIP.runJob=async function(job){
   var addr=bid?[bid.address].filter(Boolean).join(''):(proj.address||'');
   var propData={estimate_no:ref,project_name:pname,project_city:bid?bid.city||'':'',project_state:bid?bid.state||'':'',project_zip:bid?bid.zip||'':'',project_sow:(bid&&bid.scope)||(AIP.curTrade&&AIP.curTrade.sow)||gen.project_sow||'',ship_to_address:addr,date:today,status:'Under Review',bill_to_company:bid?bid.gc||'':'',bill_to_name:bid?bid.poc||'':'',bill_to_address:'',
    scope_of_work:gen.scope_of_work||DEFAULT_SCOPE,exclusions:gen.exclusions||DEFAULT_EXCL,general_terms:DEFAULT_TERMS,payment_expectations:DEFAULT_PAYMENT,notes:gen.notes||DEFAULT_PROJ_NOTES,acknowledgment:DEFAULT_ACK,custom_sections:'[]',custom_pages:JSON.stringify(function(){var sp=null;try{sp=AIP.summaryPage(gen);}catch(e){}return sp?[sp]:[];}()),fixed_sections_on:'{}',tax_rate:taxRate,subtotal:sub,tax_amount:tax,total:total,created_by:CU.id,updated_by:CU.id,updated_at:new Date().toISOString(),ai_generated:true,ai_job_id:job.id,bid_id:job.bid_id||null};
+  try{if(window.ER&&ER.shapeProp)ER.shapeProp(propData,bid);}catch(e){}
   var propId=null;
   var gcRow={company:propData.bill_to_company,contact_name:propData.bill_to_name,email:bid?bid.email||'':'',phone:bid?bid.phone||'':'',address:'',city:'',is_primary:true};
   if(!training){
@@ -10769,7 +10788,7 @@ VG.invFromProposal2=async function(id){
 /* ---------- SALES ---------- */
 V.salDash=async function(host){
  var a=await Promise.all([VG.rows('sal_leads',true),VG.rows('sal_activities',true),VG.rows('sal_targets',true),sb.from('bids').select('*')]);
- var leads=a[0],acts=a[1],tg=a[2],bids=a[3].data||[],stages=SP.sal_leads.cols.find(function(c){return c.k==='stage';}).opts;
+ var leads=a[0],acts=a[1],tg=a[2],bids=kpiBids(a[3].data||[]),stages=SP.sal_leads.cols.find(function(c){return c.k==='stage';}).opts;
  var open=leads.filter(function(l){return l.stage!=='Won'&&l.stage!=='Lost';});
  var weighted=sum(open,function(l){return (+l.est_value||0)*(+l.probability||0)/100;});
  var won=bids.filter(function(b){return b.status==='Win'||b.status==='Won';}),lost=bids.filter(function(b){return b.status==='Lost';}),sent=bids.filter(function(b){return b.status==='Bid Sent';}),under=bids.filter(function(b){return b.status==='Under Review';});
@@ -10914,7 +10933,7 @@ VG.syncProjects=async function(){
  var a=await Promise.all([sb.from('bids').select('*'),sb.from('build_projects').select('*'),VG.rows('vg_projects',true)]);
  var bids=a[0].data||[],bp=a[1].data||[],have={};a[2].forEach(function(p){have[p.code]=1;});
  var add=[];
- bids.filter(function(b){return b.ref&&['Win','Won','Bid Sent','Under Review'].indexOf(b.status)>=0;}).forEach(function(b){
+ bids.filter(function(b){return b.ref&&['Win','Won','Bid Sent','Under Review'].indexOf(b.status)>=0&&!(b.bid_type==='erate'&&b.status==='Under Review');}).forEach(function(b){
   var c=String(b.ref).trim().toUpperCase();if(!c||have[c]||/^testing/i.test(c))return;have[c]=1;
   add.push({code:c,name:b.project||c,client:b.gc,address:b.address,city:b.city,state:b.state,zip:('zip' in b)?(b.zip||null):undefined,contract_value:+b.price||null,type:/av/i.test(b.scope||'')?'AV':/sec/i.test(b.scope||'')?'Security':'Data',status:(b.status==='Win'||b.status==='Won')?'Awarded':'Bidding',sales_id:b.assigned_to||null,bid_ref:b.ref});});
  bp.forEach(function(p){var c=String(p.code||'').trim().toUpperCase();if(!c||/^testing/i.test(c)||/^testing/i.test(p.name||''))return;
@@ -14358,6 +14377,427 @@ async function gen(){
 var _edit=window.editBid;
 window.editBid=async function(){var w=document.getElementById('bm-trade-wrap');if(w)w.style.display='none';return _edit.apply(this,arguments);};
 var _pa=window.bdAIContext;if(typeof _pa==='function')window.bdAIContext=async function(q){var s='';try{s=await _pa(q);}catch(e){}return s+'\nNew Bid: the Ref # (project code) is generated automatically as GC + year + trade + next number, for example GC26-22-2 after GC26-22-1. The user picks the trade (22 Comm, 23 AV, 24 Security) and fills in the rest.';};
+})();
+</script>
+<script id="vg-erate">
+/* v2.42 - Estimating > Bid Opportunities is split into GC Bids and E-Rate Bids (same bids table, bid_type='erate') */
+(function(){
+var ER=window.ER={};
+var GC_COLS=BID_COLS.slice();
+window._bidKind=window._bidKind||'gc';
+var GROUPS=[['data cabling',/data cabl|structured cabl|cabling|cat ?[56]|network cabl|copper/i],['WAP',/wireless access|access point|\bwaps?\b|wi-?fi|wireless/i],['switching',/switch/i],['routing',/routing|\brouter/i],['firewall',/firewall/i],['fiber',/fib(er|re)/i]];
+ER.match=function(txt){var t=String(txt||''),m=[];GROUPS.forEach(function(g){if(g[1].test(t))m.push(g[0]);});return m;};
+function esc(x){return String(x==null?'':x).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');}
+function col(key){return GC_COLS.find(function(c){return c.key===key;});}
+function relTag(n){var c=n>=3?['#1D7A55','#e3f5ec','High']:n===2?['#8a5a00','#fff1d6','Medium']:n===1?['#555','#eef1f6','Low']:null;return c?'<span style="font-size:11px;font-weight:700;color:'+c[0]+';background:'+c[1]+';border-radius:9px;padding:2px 9px">'+c[2]+' ('+n+')</span>':'<span style="color:#aaa">—</span>';}
+// ---- settings, sizing and priority (amounts are NOT hardcoded: they live in erate_settings) ----
+ER.S={tier_small_max:1000,tier_large_min:5000,c2_per_student:null,c2_per_school_min:null,spin:'',max_schools:15,verify_low:13,verify_high:17,cache_months:6,batch_size:15};
+ER.loadS=async function(force){if(ER._sl&&!force)return ER.S;try{var r=await sb.from('erate_settings').select('*').eq('id',1).maybeSingle();if(r&&r.data){Object.keys(r.data).forEach(function(k){if(r.data[k]!=null)ER.S[k]=r.data[k];});}ER._sl=1;}catch(e){}return ER.S;};
+ER.$=function(n){return n==null?'—':'$'+Math.round(n).toLocaleString('en-US');};
+ER.tier=function(b){var n=b.students;if(n==null||n==='')return '';n=+n;return n<(+ER.S.tier_small_max)?'Small':n>(+ER.S.tier_large_min)?'Large':'Medium';};
+ER.ceiling=function(b){var n=b.students;if(n==null||n==='')return null;var ps=+ER.S.c2_per_student||0,pm=+ER.S.c2_per_school_min||0;if(!ps&&!pm)return null;var v=ps?(+n)*ps:0;if(pm&&b.num_schools)v=Math.max(v,pm*(+b.num_schools));return v;};
+ER.sanity=function(b){var s=+b.num_schools,n=+b.students;if(!s||!n)return '';if(s<=5&&n>20000)return 'Check: '+s+' schools but '+n.toLocaleString('en-US')+' students';var r=n/s;if(s>=3&&r<40)return 'Check: only '+Math.round(r)+' students per school';if(r>4000)return 'Check: '+Math.round(r).toLocaleString('en-US')+' students per school';return '';};
+// priority 0-100: keyword matches (up to 60) + budget ceiling (up to 20) + size tier (up to 10) + days left (up to 15); unverified counts lose 5
+ER.priority=function(b){var p=Math.min(6,+b.relevance||0)*10;var c=ER.ceiling(b);if(c!=null)p+=c>=500000?20:c>=150000?14:c>=50000?8:c>0?3:0;var t=ER.tier(b);p+=t==='Medium'?10:t==='Large'?8:t==='Small'?6:0;var d=b.due_date?ddiff(b.due_date):null;if(d!=null){if(d<0)p-=20;else p+=d<=7?15:d<=14?10:d<=28?5:0;}if(b.count_status==='Needs Review'||b.count_status==='Unknown'||!b.count_status)p-=5;return Math.max(0,Math.min(100,Math.round(p)));};
+ER.f={tier:'',cs:'',rel:'',flag:''};
+ER.pass=function(b){var f=ER.f;if(f.tier&&ER.tier(b)!==f.tier)return false;if(f.cs&&(b.count_status||'Unknown')!==f.cs)return false;if(f.rel&&(+b.relevance||0)<+f.rel)return false;if(f.flag==='verify'&&!b.verify_flag)return false;if(f.flag==='sanity'&&!ER.sanity(b))return false;if(f.flag==='attach'&&!/FAILED|could not|problem/i.test(b.attach_log||''))return false;return true;};
+ER.cols=function(){
+ var a=[];
+ a.push(col('ref'),col('project'));
+ a.push({key:'gc',label:'School District / Applicant',def:1,sort:function(r){return String(r.applicant||r.gc||'').toLowerCase();},td:function(r){return '<td style="font-size:12px;font-weight:600">'+esc(String(r.applicant||r.gc||'').split('\n')[0])+'</td>';}});
+ a.push({key:'e470',label:'Form 470 #',def:1,sort:function(r){return String(r.erate_470||'');},td:function(r){var t=esc(r.erate_470||'—');return '<td style="font-size:12px;white-space:nowrap">'+(r.usac_url?'<a href="'+esc(r.usac_url)+'" target="_blank" rel="noopener" style="color:#1B5E9B">'+t+'</a>':t)+'</td>';}});
+ a.push({key:'priority',label:'Priority',def:1,sort:function(r){return ER.priority(r);},td:function(r){var v=ER.priority(r),c=v>=70?'#1D7A55':v>=45?'#8a5a00':'#667';return '<td style="font-size:12.5px;font-weight:800;text-align:center;color:'+c+'" title="Keywords, budget ceiling, size, days left">'+v+'</td>';}});
+ a.push({key:'schools',label:'Schools',def:1,sort:function(r){return r.num_schools==null||r.num_schools===''?'':+r.num_schools;},td:function(r){var v=r.num_schools==null||r.num_schools===''?'—':esc(r.num_schools);return '<td style="font-size:12px;text-align:center;white-space:nowrap">'+v+(r.verify_flag?' <span title="'+esc(r.verify_flag)+'" style="color:#b36b00;cursor:help">⚠</span>':'')+'</td>';}});
+ a.push({key:'students',label:'Students',def:1,sort:function(r){return r.students==null||r.students===''?'':+r.students;},td:function(r){return '<td style="font-size:12px;text-align:right">'+(r.students==null||r.students===''?'—':(+r.students).toLocaleString('en-US'))+'</td>';}});
+ a.push({key:'tier',label:'Size',def:1,sort:function(r){var t=ER.tier(r);return t==='Small'?1:t==='Medium'?2:t==='Large'?3:'';},td:function(r){var t=ER.tier(r);return '<td style="font-size:11.5px">'+(t?'<span style="background:#eef1f6;border-radius:9px;padding:2px 9px;font-weight:600">'+t+'</span>':'<span style="color:#aaa">—</span>')+'</td>';}});
+ a.push({key:'cstatus',label:'School Count',def:1,sort:function(r){return String(r.count_status||'Unknown');},td:function(r){var s=r.count_status||'Unknown',c=s==='Verified'?['#1D7A55','#e3f5ec']:s==='Manual override'?['#1B5E9B','#e6f0fa']:s==='Needs Review'?['#a05a00','#fff1d6']:['#667','#eef1f6'];return '<td><span style="font-size:11px;font-weight:700;color:'+c[0]+';background:'+c[1]+';border-radius:9px;padding:2px 9px;white-space:nowrap">'+esc(s)+'</span></td>';}});
+ a.push({key:'ceiling',label:'Est. C2 ceiling (rough estimate)',def:1,sort:function(r){var c=ER.ceiling(r);return c==null?'':c;},td:function(r){var c=ER.ceiling(r);return '<td style="font-size:12px;text-align:right;white-space:nowrap" title="Rough estimate from the editable per-student amount (Settings). Not a quote.">'+(c==null?'<span style="color:#aaa">—</span>':'≈ '+ER.$(c))+'</td>';}});
+ a.push({key:'sanity',label:'Check',def:0,extra:1,sort:function(r){return ER.sanity(r)?1:0;},td:function(r){var s=ER.sanity(r);return '<td style="font-size:11.5px;color:#a05a00">'+(s?'⚠ '+esc(s):'')+'</td>';}});
+ a.push({key:'relevance',label:'Relevance',def:1,sort:function(r){return r.relevance||0;},td:function(r){return '<td>'+relTag(r.relevance||0)+'</td>';}});
+ a.push({key:'allow',label:'Allowable Contract Date',def:1,sort:function(r){return r.allowable_date||'';},td:function(r){var st='font-size:12px;';if(r.allowable_date&&ddiff(r.allowable_date)<=0&&r.status==='Under Review')st+='color:#E24B4A;font-weight:700;';return '<td style="'+st+'" title="Earliest date the district may sign. Not necessarily the bid deadline.">'+(r.allowable_date?fmtD(r.allowable_date):'—')+'</td>';}});
+ var due=Object.assign({},col('due'),{label:'Bid Due Date'});a.push(due);
+ a.push({key:'duesrc',label:'Due Date Source',def:0,extra:1,sort:function(r){return String(r.due_source||'');},td:function(r){return '<td style="font-size:11px;color:#778">'+esc(r.due_source||'—')+'</td>';}});
+ a.push({key:'csource',label:'Count Source',def:0,extra:1,sort:function(r){return String(r.school_count_source||'');},td:function(r){var u=r.school_count_source||'';return '<td style="font-size:11.5px">'+(/^https?:/i.test(u)?'<a href="'+esc(u)+'" target="_blank" rel="noopener" style="color:#1B5E9B">Source</a>':esc(u||'—'))+'</td>';}});
+ a.push({key:'cchecked',label:'Count Checked',def:0,extra:1,sort:function(r){return r.school_count_checked||'';},td:function(r){return '<td style="font-size:11.5px">'+(r.school_count_checked?fmtD(r.school_count_checked):'—')+'</td>';}});
+ a.push({key:'cconf',label:'Count Confidence',def:0,extra:1,sort:function(r){return r.school_count_conf==='high'?3:r.school_count_conf==='medium'?2:r.school_count_conf==='low'?1:'';},td:function(r){return '<td style="font-size:11.5px">'+esc(r.school_count_conf||'—')+'</td>';}});
+ a.push(col('status'),col('followup'),col('price'),col('profit'),col('employee'));
+ a.push({key:'contact',label:'Contact (470)',def:0,extra:1,sort:function(r){return String(r.poc||'').toLowerCase();},td:function(r){return '<td style="font-size:11.5px">'+esc(r.poc||'—')+'<div style="color:#889">'+esc([r.email,r.phone].filter(Boolean).join(' · '))+'</div></td>';}});
+ a.push({key:'services',label:'Services Requested',def:0,extra:1,sort:function(r){return String(r.services||'').toLowerCase();},td:function(r){return '<td style="max-width:240px;font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="'+esc(r.services||'')+'">'+esc(r.services||'—')+'</td>';}});
+ a.push({key:'kw',label:'Matched Keywords',def:0,extra:1,sort:function(r){return String(r.matched_keywords||'');},td:function(r){return '<td style="font-size:11.5px">'+esc(r.matched_keywords||'—')+'</td>';}});
+ a.push({key:'usac',label:'USAC Record',def:0,extra:1,sort:function(r){return r.usac_url?1:0;},td:function(r){return '<td style="font-size:12px">'+(r.usac_url?'<a href="'+esc(r.usac_url)+'" target="_blank" rel="noopener" style="color:#1B5E9B">Open</a>':'—')+'</td>';}});
+ a.push({key:'attach',label:'Attachments',def:0,extra:1,sort:function(r){return /FAILED|could not|problem/i.test(r.attach_log||'')?0:1;},td:function(r){var l=r.attach_log||'';var bad=/FAILED|could not|problem/i.test(l);return '<td style="font-size:11.5px;'+(bad?'color:#c0392b;font-weight:600;':'color:#778;')+'max-width:200px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" title="'+esc(l)+'">'+(l?(bad?'⚠ ':'')+esc(l):'—')+'</td>';}});
+ ['ping','note','cost','location'].forEach(function(k){a.push(col(k));});
+ return a.filter(Boolean);};
+ER.swap=function(k){var next=k==='erate'?ER.cols():GC_COLS;BID_COLS.length=0;next.forEach(function(c){BID_COLS.push(c);});};
+// preferences are kept separately for each kind
+var _pk=window._bidPrefKey;window._bidPrefKey=function(){return _pk()+(window._bidKind==='erate'?'_erate':'');};
+// ---- the page ----
+var _rb=window.renderBids;
+window.renderBids=async function(){
+ if(window._bidKind==='erate')await ER.loadS();
+ ER.swap(window._bidKind);
+ var r=await _rb.apply(this,arguments);
+ try{ER.paint();}catch(e){console.warn('erate paint',e);}
+ return r;};
+ER.paint=function(){
+ var k=window._bidKind,kp=document.getElementById('bid-kpis');if(!kp||document.getElementById('bid-kind-tabs'))return;
+ if(k!=='erate')ER._sortKind='gc';
+ var d=document.createElement('div');d.id='bid-kind-tabs';d.style.cssText='display:flex;gap:6px;margin:0 0 10px;align-items:center;flex-wrap:wrap';
+ function b(id,l){var on=k===id;return '<button onclick="ER.go(\''+id+'\')" style="padding:7px 16px;border-radius:9px;border:1px solid '+(on?'#1B5E9B':'#d6dce8')+';background:'+(on?'#1B5E9B':'#fff')+';color:'+(on?'#fff':'#445')+';font-weight:600;font-size:12.5px;cursor:pointer">'+l+'</button>';}
+ d.innerHTML=b('gc','GC Bids')+b('erate','E-Rate Bids')+'<span id="er-sync" style="margin-left:auto;display:flex;align-items:center;gap:8px;font-size:11.5px;color:#778"></span>';
+ kp.parentNode.insertBefore(d,kp);
+ if(k==='erate'){
+  var t=document.querySelector('#main-content .page-title');if(t)t.textContent='E-Rate Bids';
+  var sub=document.querySelector('#main-content .page-sub');if(sub)sub.firstChild&&(sub.firstChild.textContent='E-Rate Category 2 opportunities (Form 470) · ');
+  var nb=document.querySelector('#main-content .btn.btn-blue[onclick="openBidModal()"]');if(nb)nb.textContent='+ New E-Rate Bid';
+  var se=document.getElementById('bid-search');if(se)se.placeholder='Search district, 470 #, project, ref, services...';
+  if(window.ER.paintSync)ER.paintSync();
+  if(ER._sortKind!=='erate'){window._bidSort={key:'priority',dir:-1};ER._sortKind='erate';}
+  ER.paintFilters();try{filterBids();}catch(e){}
+ }};
+ER.go=function(k){if(window._bidKind===k)return;window._bidKind=k;renderBids();};
+// ---- the form ----
+function kindNow(){return window._bmKind||window._bidKind||'gc';}
+function formKind(k){
+ window._bmKind=k;
+ [].forEach.call(document.querySelectorAll('#bid-modal .bm-er'),function(e){e.style.display=k==='erate'?'':'none';});
+ [].forEach.call(document.querySelectorAll('#bid-modal label'),function(l){var t=l.textContent;if(/^(GC \/ Client|School District \/ Applicant)$/.test(t))l.textContent=k==='erate'?'School District / Applicant':'GC / Client';if(/^(POC Name|Contact Name \(470\))$/.test(t))l.textContent=k==='erate'?'Contact Name (470)':'POC Name';if(/^(Due Date|Bid Due Date)$/.test(t))l.textContent=k==='erate'?'Bid Due Date':'Due Date';});
+ var h=document.getElementById('bid-modal-title');if(h&&k==='erate'&&/New Bid/.test(h.textContent))h.textContent='New E-Rate Bid';
+ var s=document.getElementById('bm-source');if(s&&k==='erate'&&![].some.call(s.options,function(o){return o.value==='USAC E-Rate';})){var o=document.createElement('option');o.textContent='USAC E-Rate';s.insertBefore(o,s.firstChild);}
+}
+var _ob=window.openBidModal;
+window.openBidModal=async function(){
+ window._bmKind=window._bidKind;
+ await _ob.apply(this,arguments);
+ try{var k=window._bidKind;formKind(k);['e470','eschools','estudents','eallow','eurl','eservices'].forEach(function(f){var e=document.getElementById('bm-'+f);if(e)e.value='';});
+  ER._orig={};var inf0=document.getElementById('bm-einfo');if(inf0)inf0.innerHTML=ER.info(null);
+  if(k==='erate'){var s=document.getElementById('bm-source');if(s)s.value='USAC E-Rate';var sc=document.getElementById('bm-scope');if(sc&&!sc.value)sc.value='Comm';}
+ }catch(e){console.warn(e);}};
+var _eb=window.editBid;
+window.editBid=async function(id){
+ await _eb.apply(this,arguments);
+ try{var r=(await sb.from('bids').select('*').eq('id',id).single()).data;if(!r)return;var k=r.bid_type==='erate'?'erate':'gc';formKind(k);
+  if(k==='erate'){var set=function(f,v){var e=document.getElementById('bm-'+f);if(e)e.value=v==null?'':v;};set('e470',r.erate_470);set('eschools',r.num_schools);set('eallow',r.allowable_date);set('eurl',r.usac_url);set('eservices',r.services);set('estudents',r.students);ER._orig={_known:1,num_schools:r.num_schools,students:r.students,school_override:r.school_override,enrollment_override:r.enrollment_override,due:r.due_date};var inf1=document.getElementById('bm-einfo');if(inf1)inf1.innerHTML=ER.info(r);var h=document.getElementById('bid-modal-title');if(h)h.textContent='Edit E-Rate Bid';
+   var s=document.getElementById('bm-source');if(s&&r.source&&![].some.call(s.options,function(o){return o.value===r.source;})){var o=document.createElement('option');o.textContent=r.source;s.appendChild(o);s.value=r.source;}
+   if(r.applicant)document.getElementById('bm-gc').value=r.applicant;}
+ }catch(e){console.warn(e);}};
+// extra values saved with the bid (only E-Rate bids send the new columns, so GC bids keep working before the SQL is run)
+// A typed school count / enrollment is a MANUAL OVERRIDE: the import never overwrites it.
+window._erateObj=function(){
+ if(kindNow()!=='erate')return {};
+ var g=function(i){var e=document.getElementById('bm-'+i);return e?String(e.value||'').trim():'';};
+ var n=g('e470').replace(/\s+/g,'');
+ if(!n){alert('Enter the Form 470 Application # for an E-Rate bid.');return false;}
+ var o=ER._orig||{};
+ var txt=[g('eservices'),g('scope'),g('project'),g('notes')].join(' '),m=ER.match(txt);
+ var obj={bid_type:'erate',erate_470:n,applicant:g('gc')||null,allowable_date:g('eallow')||null,services:g('eservices')||null,usac_url:g('eurl')||null,matched_keywords:m.join(', ')||null,relevance:m.length};
+ var ov=function(val,cur,ovr,numK,ovK,stK){
+  if(val!==''){var v=parseInt(val,10);if(isNaN(v)||v<0)return;
+   if(ovr!=null||String(v)!==String(cur==null?'':cur)||!('_known' in o)){obj[numK]=v;obj[ovK]=v;if(stK)obj[stK]='Manual override';}}
+  else if(ovr!=null){obj[ovK]=null;obj[numK]=null;if(stK)obj[stK]='Unknown';}};
+ ov(g('eschools'),o.num_schools,o.school_override,'num_schools','school_override','count_status');
+ ov(g('estudents'),o.students,o.enrollment_override,'students','enrollment_override',null);
+ var due=g('due');if(due!==String(o.due||''))obj.due_source=due?'Manual':null;
+ return obj;};
+window._erateErr=function(er){var m=String(er&&er.message||er);
+ if(/erate_470|bid_type|applicant|num_schools|allowable_date|services|usac_|matched_keywords|relevance|students|school_override|enrollment_|count_status|due_source|attach_log|verify_flag|school_count_/i.test(m)&&/column|schema/i.test(m))return 'The database does not have the E-Rate columns yet.\n\nRun SQL_erate.sql once in the Supabase SQL Editor, then save again.';
+ if(/bids_erate_470_uq|duplicate key/i.test(m))return 'This Form 470 number is already in E-Rate Bids. Search for it instead of adding it again.';
+ return 'Error saving bid: '+m;};
+// info box in the E-Rate bid form
+ER.info=function(r){
+ if(!r)return 'New E-Rate bid. Type the school count and enrollment if you know them (they are kept as a manual override). The bid due date defaults to the Allowable Contract Date unless you type another one.';
+ var L=[],c=ER.ceiling(r),sn=ER.sanity(r);
+ L.push('<b>School count:</b> '+esc(r.count_status||'Unknown')+(r.school_count_conf?' · confidence '+esc(r.school_count_conf):'')+(r.school_count_checked?' · checked '+esc(r.school_count_checked):'')+(r.school_count_source?' · '+(/^https?:/i.test(r.school_count_source)?'<a href="'+esc(r.school_count_source)+'" target="_blank" rel="noopener">source</a>':esc(r.school_count_source)):''));
+ if(r.verify_flag)L.push('<span style="color:#a05a00">⚠ '+esc(r.verify_flag)+'</span>');
+ if(sn)L.push('<span style="color:#a05a00">⚠ '+esc(sn)+'</span>');
+ L.push('<b>Size:</b> '+(ER.tier(r)||'—')+' · <b>Est. C2 ceiling (rough estimate):</b> '+(c==null?'— (set the C2 amounts in E-Rate settings)':'≈ '+ER.$(c))+' · <b>Priority:</b> '+ER.priority(r));
+ L.push('<b>Bid due date source:</b> '+esc(r.due_source||'not set')+' · <b>Allowable Contract Date</b> is the earliest date the district may sign, not necessarily the deadline.');
+ if(r.attach_log)L.push('<b>Attachments:</b> <span'+(/FAILED|could not|problem/i.test(r.attach_log)?' style="color:#c0392b"':'')+'>'+esc(r.attach_log)+'</span>');
+ return L.join('<br>');};
+// a district becomes a contact in Sales > GC Contacts (once): tagged E-Rate, with NO follow-up date
+window._erateContact=async function(o){
+ if(!o||o.bid_type!=='erate'||!o.applicant)return;
+ var r=await sb.from('gc_contacts').select('id,company').ilike('company',o.applicant).limit(20);
+ if((r.data||[]).some(function(x){return String(x.company||'').trim().toLowerCase()===o.applicant.trim().toLowerCase();}))return;
+ await sb.from('gc_contacts').insert({company:o.applicant,contact:o.poc||null,email:o.email||null,phone:o.phone||null,city:o.city||null,source_tag:'E-Rate',note:'E-Rate school district'+(o.erate_470?' (Form 470 #'+o.erate_470+')':''),assigned_to:o.assigned_to||null,created_by:CU.id,updated_by:CU.id});
+};
+
+// ---- Phase 2: USAC auto-import (daily job + Sync now) ----
+ER.FN='https://vaubqkmsjsgfqeqbqbvy.supabase.co/functions/v1/usac-sync';
+ER.paintSync=async function(){
+ var el=document.getElementById('er-sync');if(!el)return;
+ var st=null;try{st=(await sb.from('erate_sync').select('*').eq('id',1).maybeSingle()).data;}catch(e){}
+ var nr=null;try{var c=await sb.from('usac_470_raw').select('app_number',{count:'exact',head:true}).eq('disposition','needs_review');if(!c.error)nr=c.count;}catch(e){}
+ var last=st&&st.last_synced_at?new Date(st.last_synced_at).toLocaleString('en-US',{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'}):'never';
+ var err=st&&st.last_error?'<span style="color:#c0392b" title="'+esc(st.last_error)+'">last run failed</span> · ':'';
+ var bs='padding:6px 11px;border-radius:8px;border:1px solid #d6dce8;background:#fff;color:#556;font-size:11.5px;cursor:pointer';
+ el.innerHTML=err+'<span>Last synced: <b>'+esc(last)+'</b>'+(st&&st.last_synced_at?' · '+(st.last_added||0)+' new, '+(st.last_updated||0)+' updated':'')+'</span>'
+  +'<button id="er-sync-btn" onclick="ER.sync()" style="padding:6px 13px;border-radius:8px;border:1px solid #1D9E75;background:#fff;color:#1D9E75;font-weight:600;font-size:12px;cursor:pointer">Sync now</button>'
+  +(st&&st.last_result&&st.last_result.fields?'<button onclick="ER.report()" style="'+bs+'">Last report</button>':'')
+  +'<button onclick="ER.tools(\'review\')" style="'+bs+(nr?';border-color:#e0a030;color:#a05a00;font-weight:700':'')+'">Needs Review'+(nr!=null?' ('+nr+')':'')+'</button>'
+  +'<button onclick="ER.tools(\'districts\')" style="'+bs+'">Districts &amp; settings</button>';
+};
+ER.fmt=function(r){
+ if(!r)return 'No report yet.';var s=r.stages||{},L=[],cs=r.counts_source||{},lk=r.lookups||{};
+ L.push('Fetched '+(r.rows_fetched||0)+' lines = '+(r.applications||0)+' Form 470s ('+((r.settings&&r.settings.state)||'TX')+', last 35 days)');
+ L.push('');L.push('CHEAP FILTERS: Original '+s.original+' > Category 2 '+s.category2+' > still open '+s.open+' > our keywords '+s.keywords);
+ L.push('  Skipped (failed cheap filters): '+(r.skipped_cheap_filters==null?'?':r.skipped_cheap_filters));
+ L.push('');L.push('SCHOOL-COUNT FILTER (limit '+((r.settings&&r.settings.max_schools)||15)+' schools):');
+ L.push('  Imported as targets: '+(r.imported_targets==null?'?':r.imported_targets)+'  ('+(r.added||0)+' new, '+(r.updated||0)+' updated)');
+ L.push('  Excluded (over the limit): '+(r.excluded_over_limit==null?'?':r.excluded_over_limit));
+ L.push('  Sent to Needs Review: '+(r.needs_review==null?'?':r.needs_review));
+ L.push('  Skipped as consortium / ESC: '+(r.skipped_consortium_esc==null?'?':r.skipped_consortium_esc));
+ L.push('  School counts came from: seeded list '+(cs.from_seed||0)+', web search '+(cs.from_web||0)+', manual override '+(cs.from_manual_override||0));
+ L.push('  Web lookups: '+(lk.done||0)+' done, '+(lk.pending||0)+' waiting for the next run, '+(lk.errors||0)+' failed · district cache rows: '+(r.cache_rows==null?'?':r.cache_rows));
+ L.push('  Attachments saved: '+(r.docs_saved||0)+(r.attachment_problems?' · bids with attachment problems: '+r.attachment_problems:''));
+ if(r.error)L.push('\nProblem: '+(r.error.message||r.error));
+ if(r.detected){var d=r.detected;L.push('\nUSAC FIELD NAMES FOUND:');L.push('  470 # = '+(d.app||'?')+' · state = '+(d.state||'?')+' · category = '+(d.cat||'?')+' · form version = '+(d.ver||'(none)'));
+  L.push('  applicant = '+(d.name||'?')+' · BEN = '+(d.ben||'(none)')+' · applicant type = '+(d.atype||'(none)')+' · county = '+(d.county||'(none)'));
+  L.push('  certified date = '+(d.cert||'?')+' · allowable date = '+(d.allow||'?')+' · school count field = '+(d.schools||'(none: the cache decides)'));}
+ return L.join('\n');};
+ER.report=async function(){var st=(await sb.from('erate_sync').select('*').eq('id',1).maybeSingle()).data;alert(ER.fmt(st&&st.last_result));};
+ER.sync=async function(){
+ var b=document.getElementById('er-sync-btn');if(b){b.disabled=true;b.textContent='Syncing...';}
+ try{
+  var tok='';try{var ss=await sb.auth.getSession();tok=ss.data.session.access_token;}catch(e){}
+  var r=await fetch(ER.FN,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tok,'apikey':(typeof SB_ANON!=='undefined'?SB_ANON:(typeof SB_KEY!=='undefined'?SB_KEY:''))},body:'{}'});
+  var j=null;try{j=await r.json();}catch(e){}
+  if(!j)throw new Error('The USAC sync function did not answer (HTTP '+r.status+'). Is usac-sync deployed?');
+  if(j.error&&!j.report)throw new Error(j.error.message||JSON.stringify(j.error));
+  alert((j.ok?'USAC sync finished.\n\n':'USAC sync finished with a problem.\n\n')+ER.fmt(j.report||{error:j.error}));
+ }catch(e){alert('USAC sync failed: '+(e.message||e)+(/not found|404|Failed to fetch/i.test(String(e.message||e))?'\n\nDeploy the usac-sync edge function first (see DEPLOY_erate_usac.md).':''));}
+ try{await loadBids();ER.paint();}catch(e){}
+ if(window._bidKind==='erate'){var t=document.getElementById('er-sync');if(t)ER.paintSync();}
+};
+
+// ---- Phase 3: AI proposal for E-Rate bids ----
+// One E-Rate bid per Form 470 (ref prefix 22). The trade-code split (22 / 23 / 24) is switched OFF for E-Rate bids so ONE proposal
+// holds every service the 470 asks for, in clearly labelled sections.
+ER.desc=function(b){
+ var L=['E-RATE FORM 470 #'+(b.erate_470||''),'',
+  'Applicant / school district: '+(b.applicant||b.gc||''),
+  'Number of schools (open campuses): '+(b.num_schools==null?'not verified':b.num_schools)+' ['+(b.count_status||'Unknown')+']',
+  'Total enrollment: '+(b.students==null?'not verified':b.students)+' (context only; do NOT price from student count)',
+  'Contact on the 470: '+[b.poc,b.email,b.phone].filter(Boolean).join(' | '),
+  'Allowable Contract Date (earliest the district may sign): '+(b.allowable_date||''),
+  'USAC record: '+(b.usac_url||''),'','SERVICES REQUESTED (from the 470):',b.services||'(no description given)','',
+  'Keywords matched: '+(b.matched_keywords||'none'),'',
+  'NOTES: E-Rate Category 2. Many 470s are description-only (no drawings, no quantities). Build the scope from this text, list assumptions, flag that a site walk is needed. Contact the district only through the person named on the 470.'];
+ return L.join('\n');};
+ER.prepare=async function(b){
+ var pid=await BX.projId(b.ref);if(!pid)return;
+ var fid=await BX.folderId(pid,['0.0 HAND-OFF DOCS','Kickoff Meeting']);
+ var nm='ERATE_470_'+b.erate_470+'.txt';
+ var ex=await sb.from('build_files').select('id').eq('project_id',pid).eq('folder_id',fid).eq('name',nm).eq('is_deleted',false).limit(1);
+ if(!(ex.data&&ex.data.length)){
+  var txt=ER.desc(b),blob=new Blob([txt],{type:'text/plain'});
+  var row=await BX.put(pid,fid,nm,blob,'text/plain',txt);
+  // the documents are complete, so the engine does not need to wait for more uploads
+  try{await sb.from('build_files').update({updated_at:new Date(Date.now()-25*60000).toISOString()}).eq('id',row.id);}catch(e){}
+ }
+ // attachments downloaded from USAC arrive as unread files: let the AI read them
+ try{var pend=await sb.from('build_files').select('*').eq('project_id',pid).eq('index_status','pending').eq('is_deleted',false).limit(8);
+  for(var i=0;i<(pend.data||[]).length;i++){var f=pend.data[i];if(!/^470-/.test(f.name))continue;var dl=await sb.storage.from('build-files').download(f.storage_path);if(dl&&dl.data&&typeof bdQueueIndex==='function')await bdQueueIndex(f,dl.data);}
+ }catch(e){console.warn('erate index',e);}
+};
+ER.prepareAll=async function(){
+ var pf=await sb.from('profiles').select('id,full_name');var ai=(pf.data||[]).filter(function(p){return /vantage\s*ai/i.test(p.full_name||'');}).map(function(p){return p.id;});
+ if(!ai.length)return;
+ var br=await sb.from('bids').select('*').eq('bid_type','erate').eq('status','Under Review');
+ for(var i=0;i<(br.data||[]).length;i++){var b=br.data[i];if(ai.indexOf(b.assigned_to)<0||!b.ref||!b.erate_470||!b.due_date)continue;try{await ER.prepare(b);}catch(e){console.warn('erate prepare',b.ref,e);}}
+};
+if(window.AIP&&AIP.tick){var _tick=AIP.tick;AIP.tick=async function(){try{if(!AIP.busy&&CP&&CP.group_name==='admin')await ER.prepareAll();}catch(e){console.warn('erate prepareAll',e);}return _tick.apply(this,arguments);};}
+// rules the AI follows for an E-Rate bid (added to the lessons of the proposal engine)
+ER.RULES=[
+ 'THIS IS AN E-RATE CATEGORY 2 FORM 470 for a school district (the customer is the DISTRICT). Many 470s have only a short text description and no drawings.',
+ '1. Build the scope from the 470 description and the services requested, then from any attached RFP documents. First check that the services really are among ours (data cabling, WAPs / access points, switching, routing, firewall, fiber). If they are not, say so at the top of the notes and do not price.',
+ '2. Do NOT invent quantities. Where the description gives no count (drops, access points, rooms, switches, fiber runs), write an ASSUMPTION and add a QUESTION saying what must be confirmed. For a description-only 470 state clearly: "SITE WALK NEEDED before final pricing". Student enrollment is context only: NEVER price or size from the student count.',
+ '3. Do NOT guess unit prices. Use only prices from our price library / saved proposals. If an item has no price there, list it with quantity and rate 0 and start its description with "PRICE NEEDED:".',
+ '4. ONE proposal for the whole 470. Group the line items in SECTIONS with these headers (use only those that apply): "Cabling and WAPs", "Switching, routing and firewall (active network equipment)", "Fiber". Never put switches, routers or firewalls inside the cabling section.',
+ '5. Separate E-Rate ELIGIBLE items from NOT eligible items: begin each section header with "E-RATE ELIGIBLE - " or "NOT E-RATE ELIGIBLE - " (for example labor and services that are not eligible). When unsure whether an item is eligible, put it in a "NOT E-RATE ELIGIBLE - verify" section and say why.',
+ '6. All prices are PRE-DISCOUNT (full cost before the E-Rate discount). Do not apply or estimate the discount.',
+ '7. If an attached RFP or document gives a bid deadline, write one line in the notes exactly like: "BID DEADLINE: YYYY-MM-DD (file name)".',
+ '8. Respond only through the contact named on the 470. No gifts or favors to district staff. Price must be the highest-weighted factor.'].join('\n');
+// the proposal row (and so the PDF and the Build copy) carries the 470 number, Category 2 note, district as customer, PRE-DISCOUNT note and our SPIN
+ER.shapeProp=function(pd,bid){
+ try{
+  if(!bid||bid.bid_type!=='erate')return;
+  var d=bid.applicant||bid.gc||'the district',S=ER.S||{};
+  var head=['E-Rate Category 2 - FCC Form 470 #'+bid.erate_470,'Customer: '+d,(S.spin?'SPIN: '+S.spin:''),
+   'PRE-DISCOUNT PRICING: every price in this proposal is pre-discount (the full cost before the E-Rate discount). The district pays only its non-discount share; the E-Rate discount is applied through the E-Rate program.',
+   'Line items are grouped as E-RATE ELIGIBLE and NOT E-RATE ELIGIBLE.',
+   'This proposal responds to the district\'s Form 470 for Category 2 (internal connections) services. The district may not sign before '+(bid.allowable_date||'the Allowable Contract Date')+' and evaluates offers with price as the most heavily weighted factor.'].filter(Boolean).join('\n')+'\n\n';
+  if(!/Form 470 #/.test(pd.scope_of_work||''))pd.scope_of_work=head+(pd.scope_of_work||'');
+  pd.notes='E-Rate Form 470 #'+bid.erate_470+' (Category 2). Quantities that the 470 does not state are assumptions; a site walk is required to confirm the scope before final pricing. Contact the district only through the person named on the Form 470.\n\n'+(pd.notes||'');
+  pd.project_sow='E-Rate Category 2: '+(bid.matched_keywords||'internal connections');
+  if(!pd.bill_to_company)pd.bill_to_company=d;
+  var m=/BID DEADLINE:\s*(\d{4}-\d{2}-\d{2})/i.exec((pd.notes||'')+' '+(pd.scope_of_work||''));ER._deadline=m?m[1]:null;
+ }catch(e){console.warn('erate shapeProp',e);}};
+var _tof=AIP&&AIP.tradeOf;if(_tof)AIP.tradeOf=function(){if(ER._noTrade)return null;return _tof.apply(this,arguments);};
+if(window.AIP&&AIP.runJob){var _rj=AIP.runJob;AIP.runJob=async function(job){
+ var b=null;try{await ER.loadS();if(job&&job.bid_id)b=(await sb.from('bids').select('*').eq('id',job.bid_id).maybeSingle()).data;}catch(e){}
+ var er=!!(b&&b.bid_type==='erate');ER._noTrade=er;ER._deadline=null;
+ var r;try{r=await _rj.apply(this,arguments);}finally{ER._noTrade=false;}
+ // an earlier bid deadline found in the RFP replaces the default due date (flagged by its source)
+ try{if(er&&ER._deadline&&(!b.due_date||ER._deadline<b.due_date)&&(!b.due_source||/^Allowable|default/i.test(b.due_source))){
+   await sb.from('bids').update({due_date:ER._deadline,due_source:'RFP / attachments (earlier than the Allowable Contract Date)',updated_at:new Date().toISOString()}).eq('id',b.id);}}catch(e){console.warn('erate deadline',e);}
+ return r;};}
+
+// ---- filters, Needs Review / District cache / Settings ----
+ER.paintFilters=function(){
+ var tabs=document.getElementById('bid-kind-tabs');if(!tabs||document.getElementById('er-filters'))return;
+ var d=document.createElement('div');d.id='er-filters';d.style.cssText='display:flex;gap:10px;margin:0 0 10px;flex-wrap:wrap;align-items:center;font-size:12px;color:#667';
+ function sel(id,label,opts){return '<label style="display:flex;align-items:center;gap:5px">'+label+'<select onchange="ER.setF(\''+id+'\',this.value)" style="padding:5px 8px;border:1px solid #d6dce8;border-radius:7px;font-size:12px;background:#fff">'+opts.map(function(o){return '<option value="'+o[0]+'"'+(String(ER.f[id])===String(o[0])?' selected':'')+'>'+o[1]+'</option>';}).join('')+'</select></label>';}
+ d.innerHTML=sel('tier','Size',[['','All'],['Small','Small'],['Medium','Medium'],['Large','Large']])+sel('cs','School count',[['','All'],['Verified','Verified'],['Manual override','Manual override'],['Needs Review','Needs Review'],['Unknown','Unknown']])+sel('rel','Relevance',[['','All'],['2','Medium and up'],['3','High']])+sel('flag','Flag',[['','All'],['verify','Verify manually (13-17 schools)'],['sanity','Schools / students look inconsistent'],['attach','Attachment problem']]);
+ tabs.parentNode.insertBefore(d,tabs.nextSibling);};
+ER.setF=function(k,v){ER.f[k]=v;try{filterBids();}catch(e){}};
+var _fb=window.filterBids;
+window.filterBids=function(){
+ if(window._bidKind==='erate'&&typeof _bids!=='undefined'){var keep=_bids;try{_bids=keep.filter(ER.pass);return _fb.apply(this,arguments);}finally{_bids=keep;}}
+ return _fb.apply(this,arguments);};
+function norm(s){var t=String(s||'').toLowerCase().replace(/&/g,' and ').replace(/[.,'’"()\/\-]/g,' ');t=t.replace(/\bconsolidated independent school district\b/g,'cisd').replace(/\bconsolidated isd\b/g,'cisd').replace(/\bindependent school district\b/g,'isd').replace(/\bi s d\b/g,'isd').replace(/\bc i s d\b/g,'cisd').replace(/\bcommon school district\b/g,'csd').replace(/\bthe\b/g,' ');return t.replace(/\s+/g,' ').trim();}
+function place(s){return String(s||'').toLowerCase().replace(/\bcounty\b/g,'').replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();}
+function dkeyOf(n,co,ci){return norm(n)+'|'+place(co)+'|'+place(ci);}
+function btn(l,fn,st){return '<button onclick="'+fn+'" style="padding:6px 12px;border-radius:8px;border:1px solid #d6dce8;background:#fff;color:#334;font-size:12px;cursor:pointer;'+(st||'')+'">'+l+'</button>';}
+ER.toolsClose=function(){var m=document.getElementById('er-tools');if(m)m.remove();};
+ER.tools=async function(tab){
+ ER._tab=tab||'review';await ER.loadS(true);
+ var m=document.getElementById('er-tools');
+ if(!m){m=document.createElement('div');m.id='er-tools';m.style.cssText='position:fixed;inset:0;background:rgba(15,25,45,.45);z-index:9000;display:flex;align-items:flex-start;justify-content:center;padding:36px 14px;overflow:auto';m.onclick=function(e){if(e.target===m)ER.toolsClose();};document.body.appendChild(m);}
+ var T=[['review','Needs Review'],['districts','Districts (school counts)'],['settings','E-Rate settings']];
+ m.innerHTML='<div style="background:#fff;border-radius:14px;width:min(1100px,100%);box-shadow:0 18px 60px rgba(0,0,0,.25);padding:18px 20px">'
+  +'<div style="display:flex;align-items:center;gap:8px;margin-bottom:12px;flex-wrap:wrap"><div style="font-size:17px;font-weight:800;color:#1B2B45;margin-right:12px">E-Rate tools</div>'
+  +T.map(function(t){var on=ER._tab===t[0];return '<button onclick="ER.tools(\''+t[0]+'\')" style="padding:6px 14px;border-radius:8px;border:1px solid '+(on?'#1B5E9B':'#d6dce8')+';background:'+(on?'#1B5E9B':'#fff')+';color:'+(on?'#fff':'#445')+';font-weight:600;font-size:12.5px;cursor:pointer">'+t[1]+'</button>';}).join('')
+  +'<span style="margin-left:auto">'+btn('Close','ER.toolsClose()')+'</span></div><div id="er-tools-body" style="font-size:12.5px;color:#445">Loading...</div></div>';
+ var b=document.getElementById('er-tools-body');
+ try{if(ER._tab==='review')await ER.paintReview(b);else if(ER._tab==='districts')await ER.paintDistricts(b,'');else ER.paintSettings(b);}catch(e){b.innerHTML='<div style="color:#c0392b">Could not load: '+esc(e.message||e)+(/relation|does not exist|schema/i.test(String(e.message||e))?'<br>Run SQL_erate.sql first.':'')+'</div>';}
+};
+// ---- Needs Review ----
+ER.paintReview=async function(b){
+ var r=await sb.from('usac_470_raw').select('app_number,applicant,city,allowable_date,reason,dkey,fetched_at').eq('disposition','needs_review').order('fetched_at',{ascending:false}).limit(300);
+ if(r.error)throw r.error;
+ var today=new Date().toISOString().slice(0,10);
+ ER._rv=(r.data||[]).filter(function(x){return !x.allowable_date||x.allowable_date>=today;});
+ if(!ER._rv.length){b.innerHTML='<div style="padding:18px;color:#778">Nothing to review. 470s whose school count could not be verified (or that came from a charter, single school or library) are listed here. They are NOT imported as targets until you decide.</div>';return;}
+ b.innerHTML='<div style="margin-bottom:8px;color:#667">These 470s passed the cheap filters (Texas, Category 2, Original, still open, our keywords) but the school count could not be verified. Type the real number of open schools and press Save, then press <b>Sync now</b>: 15 or fewer is imported as a target, more than 15 is excluded. For a charter / single school / library, typing a number means "treat it as a district and import it".</div>'
+  +'<div style="overflow:auto;max-height:60vh"><table style="width:100%;border-collapse:collapse"><thead><tr style="text-align:left;color:#889;font-size:11px;text-transform:uppercase"><th style="padding:6px">470 #</th><th>Applicant</th><th>City</th><th>Contract date</th><th>Why it is here</th><th>Open schools</th><th></th></tr></thead><tbody>'
+  +ER._rv.map(function(x,i){return '<tr style="border-top:1px solid #eef1f6"><td style="padding:6px"><a href="https://opendata.usac.org/resource/jt8s-3q52.json?form_470_number='+esc(x.app_number)+'" target="_blank" rel="noopener" style="color:#1B5E9B">'+esc(x.app_number)+'</a></td><td style="font-weight:600">'+esc(x.applicant)+'</td><td>'+esc(x.city||'')+'</td><td>'+esc(x.allowable_date||'')+'</td><td style="color:#a05a00">'+esc(x.reason||'')+'</td><td><input id="er-ov-'+i+'" type="number" min="0" style="width:80px;padding:5px;border:1px solid #d6dce8;border-radius:6px"></td><td>'+btn('Save','ER.saveOv('+i+')')+'</td></tr>';}).join('')
+  +'</tbody></table></div>';
+};
+ER.setOverride=async function(name,city,dkey,n,note){
+ var key=dkey||dkeyOf(name,'',city);
+ var q=await sb.from('district_school_counts').select('id').eq('dkey',key).limit(1);
+ if(q.error)throw q.error;
+ var st=n>(+ER.S.max_schools||15)?'excluded':'target';
+ if(q.data&&q.data.length){var u=await sb.from('district_school_counts').update({manual_override:n,manual_override_note:note||'Typed by '+((CU&&CU.email)||'a user'),status:st,applicant_type:'district',updated_at:new Date().toISOString()}).eq('id',q.data[0].id);if(u.error)throw u.error;}
+ else{var i=await sb.from('district_school_counts').insert({dkey:key,name:name,name_norm:norm(name),city:city||null,applicant_type:'district',source_type:'manual',checked_at:new Date().toISOString(),confidence:'high',status:st,manual_override:n,manual_override_note:note||'Typed by '+((CU&&CU.email)||'a user')});if(i.error)throw i.error;}
+};
+ER.saveOv=async function(i){
+ var x=ER._rv[i],e=document.getElementById('er-ov-'+i),n=parseInt(e&&e.value,10);if(isNaN(n)||n<0){alert('Type the number of open schools.');return;}
+ try{await ER.setOverride(x.applicant,x.city,x.dkey,n);e.style.background='#e3f5ec';e.disabled=true;alert('Saved ('+n+' schools). Press "Sync now" to import it.');}catch(er){alert('Could not save: '+(er.message||er));}
+};
+// ---- Districts (the cache) ----
+ER.paintDistricts=async function(b,q){
+ q=q==null?(ER._dq||''):q;ER._dq=q;
+ var cnt=await sb.from('district_school_counts').select('id',{count:'exact',head:true});
+ var qq=sb.from('district_school_counts').select('*').order('name').limit(120);if(q)qq=qq.ilike('name','%'+q.replace(/[%,]/g,' ')+'%');else qq=qq.in('status',['needs_review','excluded']).order('updated_at',{ascending:false});
+ var r=await qq;if(r.error)throw r.error;ER._dr=r.data||[];
+ b.innerHTML='<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px"><input id="er-dq" value="'+esc(q)+'" placeholder="Search a district..." onkeydown="if(event.key===\'Enter\')ER.paintDistricts(document.getElementById(\'er-tools-body\'),this.value)" style="padding:7px 10px;border:1px solid #d6dce8;border-radius:8px;min-width:240px">'+btn('Search',"ER.paintDistricts(document.getElementById('er-tools-body'),document.getElementById('er-dq').value)")
+  +'<span style="color:#778">'+(cnt&&cnt.count!=null?cnt.count+' districts in the cache. ':'')+(q?'':'Showing the most recent excluded / needs-review ones. ')+'A number typed here is a manual override: it always wins and is never overwritten.</span><span style="margin-left:auto">'+btn('Import district list (CSV)...',"document.getElementById('er-seed').click()")+'<input id="er-seed" type="file" accept=".csv,text/csv" style="display:none" onchange="ER.seed(this.files[0])"></span></div>'
+  +'<div style="overflow:auto;max-height:58vh"><table style="width:100%;border-collapse:collapse"><thead><tr style="text-align:left;color:#889;font-size:11px;text-transform:uppercase"><th style="padding:6px">District</th><th>City / County</th><th>Type</th><th>Schools</th><th>Campuses</th><th>Students</th><th>Status</th><th>Source</th><th>Checked</th><th>Override: schools</th><th>students</th><th></th></tr></thead><tbody>'
+  +(ER._dr.length?ER._dr.map(function(x,i){var src=/^https?:/i.test(x.source_url||'')?'<a href="'+esc(x.source_url)+'" target="_blank" rel="noopener" style="color:#1B5E9B">'+esc(x.source_type||'link')+'</a>':esc(x.source_type||'');
+   return '<tr style="border-top:1px solid #eef1f6"><td style="padding:6px;font-weight:600">'+esc(x.name)+'</td><td>'+esc([x.city,x.county].filter(Boolean).join(' / '))+'</td><td>'+esc(x.applicant_type||'')+'</td><td>'+(x.school_count==null?'—':x.school_count)+'</td><td>'+(x.campus_count==null?'—':x.campus_count)+'</td><td>'+(x.enrollment==null?'—':(+x.enrollment).toLocaleString('en-US'))+(x.enrollment_year?' <span style="color:#99a">('+x.enrollment_year+')</span>':'')+'</td><td>'+esc(x.status||'')+(x.flag?' ⚠':'')+'</td><td>'+src+'</td><td>'+esc(x.checked_at?String(x.checked_at).slice(0,10):'')+'</td>'
+   +'<td><input id="er-do-'+i+'" type="number" min="0" value="'+(x.manual_override==null?'':x.manual_override)+'" style="width:70px;padding:4px;border:1px solid #d6dce8;border-radius:6px"></td><td><input id="er-de-'+i+'" type="number" min="0" value="'+(x.enrollment_override==null?'':x.enrollment_override)+'" style="width:80px;padding:4px;border:1px solid #d6dce8;border-radius:6px"></td><td>'+btn('Save','ER.saveD('+i+')')+'</td></tr>';}).join(''):'<tr><td colspan="12" style="padding:16px;color:#778">No districts found. Import the official district list first (see DEPLOY_erate_usac.md).</td></tr>')
+  +'</tbody></table></div>';
+};
+ER.saveD=async function(i){
+ var x=ER._dr[i],so=document.getElementById('er-do-'+i).value,eo=document.getElementById('er-de-'+i).value;
+ var o=so===''?null:parseInt(so,10),e=eo===''?null:parseInt(eo,10);
+ var st=o!=null?(o>(+ER.S.max_schools||15)?'excluded':'target'):x.status;
+ var u=await sb.from('district_school_counts').update({manual_override:o,enrollment_override:e,manual_override_note:o!=null?'Typed by '+((CU&&CU.email)||'a user'):null,status:st,updated_at:new Date().toISOString()}).eq('id',x.id);
+ alert(u.error?'Could not save: '+u.error.message:'Saved.');
+};
+// ---- seed the cache from a TEA / NCES CSV (run once; run again with a second file to add enrollment) ----
+ER.csv=function(t){var rows=[],row=[],f='',q=false;for(var i=0;i<t.length;i++){var c=t[i];if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++;}else q=false;}else f+=c;}else if(c==='"')q=true;else if(c===','){row.push(f);f='';}else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;row.push(f);f='';if(row.some(function(x){return x!=='';}))rows.push(row);row=[];}else f+=c;}row.push(f);if(row.some(function(x){return x!==''}))rows.push(row);return rows;};
+ER.seed=async function(file){
+ if(!file)return;
+ try{
+  var rows=ER.csv(await file.text());if(rows.length<2){alert('The file is empty.');return;}
+  var hd=rows[0].map(function(h){return String(h).toLowerCase().replace(/[^a-z0-9]/g,'');});
+  function ix(){for(var a=0;a<arguments.length;a++){var re=arguments[a];var j=hd.findIndex(function(h){return re.test(h);});if(j>=0)return j;}return -1;}
+  var C={name:ix(/^(districtname|leaname|district|name|lea)$/),city:ix(/^(city|lcity|mailingcity|physicalcity|districtcity)$/),county:ix(/^(county|coname|countyname|districtcounty)$/),ben:ix(/^(ben|billedentitynumber)$/),
+   tea:ix(/^(districtnumber|teadistrictnumber|teaid|cdn|districtid)$/),nces:ix(/^(leaid|ncesid|ncesdistrictid|ncesleaid)$/),type:ix(/^(type|districttype|leatype|leatypetext|districtcategory)$/),
+   sch:ix(/^(openschools|numberofschools|numschools|schoolcount|sch|schools|totalschools)$/),camp:ix(/^(campuses|numberofcampuses|campuscount|totalcampuses)$/),
+   enr:ix(/^(enrollment|totalenrollment|member|membership|students|studentcount|totalstudents|districtenrollment)$/),yr:ix(/^(year|schoolyear|enrollmentyear|enrollyear|surveyyear)$/),url:ix(/^(sourceurl|source|url)$/)};
+  if(C.name<0){alert('Could not find the district name column. Headers found: '+rows[0].join(', '));return;}
+  C.cid=ix(/^(campusnumber|schoolnumber|campusid|schoolid|campusname|schoolname|campus|school)$/);C.stat=ix(/^(status|schoolstatus|campusstatus|operatingstatus|schoolstatuscode)$/);
+  // a campus-level file (one row per school, e.g. the TEA AskTED "all schools and districts" download): schools are counted per district
+  var AGG=C.sch<0&&C.camp<0&&C.cid>=0;
+  var cols=[];['sch','camp','enr'].forEach(function(k){if(C[k]>=0)cols.push(k);});
+  if(AGG){cols=['sch','camp'];if(C.enr>=0)cols.push('enr');}
+  if(!cols.length){alert('No school count, campus count or enrollment column found. Headers found: '+rows[0].join(', '));return;}
+  var now=new Date().toISOString(),map={},mx=+ER.S.max_schools||15;
+  if(AGG){rows.slice(1).forEach(function(r){var name=String(r[C.name]||'').trim();if(!name)return;
+   var g=function(k){return C[k]>=0?String(r[C[k]]||'').trim():'';},key=g('nces')||g('tea')||dkeyOf(name,g('county'),g('city'));
+   var e=map[key]||(map[key]={dkey:key,name:name,name_norm:norm(name),city:g('city')||null,county:g('county')||null,ben:g('ben')||null,tea_id:g('tea')||null,nces_id:g('nces')||null,applicant_type:'district',source_type:'seed',checked_at:now,updated_at:now,school_count:0,campus_count:0,confidence:'medium'});
+   if(C.enr>=0){e.enrollment=(e.enrollment||0)+(parseInt(String(g('enr')).replace(/[^\d]/g,''),10)||0);}
+   e.campus_count++;if(!(C.stat>=0&&/clos|inactive|not operat|former|consolidat|merged/i.test(String(r[C.stat]||''))))e.school_count++;});
+   Object.keys(map).forEach(function(k){var o=map[k];o.status=o.school_count>mx?'excluded':'target';o.flag=(o.school_count>=(+ER.S.verify_low||13)&&o.school_count<=(+ER.S.verify_high||17))?'Verify manually':null;});}
+  else rows.slice(1).forEach(function(r){var name=String(r[C.name]||'').trim();if(!name)return;
+   var g=function(k){return C[k]>=0?String(r[C[k]]||'').trim():'';},num=function(v){var n=parseInt(String(v).replace(/[^\d]/g,''),10);return isNaN(n)?null:n;};
+   var typeRaw=g('type').toLowerCase(),at=/charter/.test(typeRaw)?'charter':/education service|regional service|\besc\b/.test(typeRaw)?'consortium/ESC':'district';
+   var o={dkey:g('nces')||g('tea')||dkeyOf(name,g('county'),g('city')),name:name,name_norm:norm(name),city:g('city')||null,county:g('county')||null,ben:g('ben')||null,tea_id:g('tea')||null,nces_id:g('nces')||null,applicant_type:at,source_type:'seed',checked_at:now,updated_at:now};
+   if(C.sch>=0){o.school_count=num(g('sch'));o.confidence=o.school_count==null?'low':'high';o.status=o.school_count==null?'needs_review':o.school_count>mx?'excluded':'target';o.flag=(o.school_count!=null&&o.school_count>=(+ER.S.verify_low||13)&&o.school_count<=(+ER.S.verify_high||17))?'Verify manually':null;}
+   if(C.camp>=0)o.campus_count=num(g('camp'));
+   if(C.enr>=0){o.enrollment=num(g('enr'));o.enrollment_year=C.yr>=0?(function(v){var m=String(v).match(/(\d{4})\D*(\d{2,4})?$/);if(!m)return null;var y=+m[1];return m[2]&&String(m[2]).length===2?Math.floor(y/100)*100+(+m[2]):(m[2]?+m[2]:y);})(g('yr')):null;}
+   if(C.url>=0)o.source_url=g('url')||null;
+   map[o.dkey]=o;});
+  var list=Object.keys(map).map(function(k){return map[k];});
+  if(!confirm('Import '+list.length+' districts ('+cols.map(function(k){return {sch:'school count',camp:'campus count',enr:'enrollment'}[k];}).join(', ')+')?\nExisting typed overrides are kept.'))return;
+  var done=0;for(var i=0;i<list.length;i+=300){var u=await sb.from('district_school_counts').upsert(list.slice(i,i+300),{onConflict:'dkey'});if(u.error)throw u.error;done+=Math.min(300,list.length-i);}
+  alert('Imported '+done+' districts.');ER.tools('districts');
+ }catch(e){alert('Import failed: '+(e.message||e)+(/relation|does not exist/i.test(String(e.message||e))?'\nRun SQL_erate.sql first.':''));}
+};
+// ---- Settings ----
+ER.paintSettings=function(b){
+ var S=ER.S;function f(id,l,v,h,t){return '<label style="display:block;margin:0 0 10px"><div style="font-weight:600;margin-bottom:3px">'+l+'</div><input id="er-s-'+id+'" type="'+(t||'number')+'" step="any" value="'+(v==null?'':esc(v))+'" style="width:100%;max-width:280px;padding:7px 9px;border:1px solid #d6dce8;border-radius:8px">'+(h?'<div style="color:#889;font-size:11px;margin-top:2px">'+h+'</div>':'')+'</label>';}
+ b.innerHTML='<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:6px 28px">'
+  +f('c2_per_student','C2 pre-discount amount per student ($)',S.c2_per_student,'Changes every funding cycle. Leave empty until you have the current number: the ceiling column then shows a dash.')
+  +f('c2_per_school_min','C2 per-school minimum ($)',S.c2_per_school_min,'Used when it is higher than students x per-student amount. Changes every cycle.')
+  +f('tier_small_max','Size: Small is under (students)',S.tier_small_max,'')+f('tier_large_min','Size: Large is over (students)',S.tier_large_min,'Medium is in between.')
+  +f('max_schools','School limit (hard filter)',S.max_schools,'Districts with more open schools than this are excluded.')
+  +f('verify_low','"Verify manually" from (schools)',S.verify_low,'')+f('verify_high','"Verify manually" up to (schools)',S.verify_high,'')
+  +f('cache_months','Look a district up again after (months)',S.cache_months,'')+f('batch_size','Web lookups per sync run',S.batch_size,'The rest continue on the next run.')
+  +f('spin','Our SPIN (Form 498)',S.spin,'Printed on E-Rate proposals when filled in. Left out when empty.','text')
+  +'</div><div style="margin-top:8px">'+btn('Save settings','ER.saveS()','background:#1B5E9B;color:#fff;border-color:#1B5E9B;font-weight:700')+'</div>';
+};
+ER.saveS=async function(){
+ var g=function(i){var e=document.getElementById('er-s-'+i);return e?String(e.value).trim():'';},n=function(i){var v=g(i);return v===''?null:+v;};
+ var o={id:1,c2_per_student:n('c2_per_student'),c2_per_school_min:n('c2_per_school_min'),tier_small_max:n('tier_small_max')||1000,tier_large_min:n('tier_large_min')||5000,max_schools:n('max_schools')||15,verify_low:n('verify_low')||13,verify_high:n('verify_high')||17,cache_months:n('cache_months')||6,batch_size:n('batch_size')||15,spin:g('spin')||null,updated_at:new Date().toISOString()};
+ var u=await sb.from('erate_settings').upsert(o,{onConflict:'id'});
+ if(u.error){alert('Could not save: '+u.error.message+(/relation|does not exist/i.test(u.error.message)?'\nRun SQL_erate.sql first.':''));return;}
+ Object.keys(o).forEach(function(k){ER.S[k]=o[k];});alert('Saved.');try{filterBids();}catch(e){}
+};
+
+// ---- keep E-Rate out of the company numbers: Dashboard, Sales Overview and Pipeline default to GC bids only ----
+var KPI=window.KPI={kind:'gc'};try{KPI.kind=localStorage.getItem('vantage_kpi_kind')||'gc';}catch(e){}
+if(['gc','erate','all'].indexOf(KPI.kind)<0)KPI.kind='gc';
+KPI.pick=function(a){var k=KPI.kind;a=a||[];if(k==='all')return a;return a.filter(function(b){return !!b&&((b.bid_type==='erate')===(k==='erate'));});};
+KPI.set=function(k){KPI.kind=k;try{localStorage.setItem('vantage_kpi_kind',k);}catch(e){}var on=document.querySelector('.sb-item.on');var p=on&&on.dataset.page;if(p&&typeof showPage==='function')showPage(p);};
+KPI.paint=function(host){
+ if(document.getElementById('kpi-kind'))return;
+ var t=(host&&host.querySelector&&host.querySelector('.page-title'))||document.querySelector('#main-content .page-title');
+ var d=document.createElement('div');d.id='kpi-kind';d.style.cssText='display:inline-flex;gap:0;margin:6px 0 4px;border:1px solid #d6dce8;border-radius:9px;overflow:hidden;font-size:12px;vertical-align:middle';
+ d.title='Which bids the numbers on this page count';
+ d.innerHTML='<span style="padding:6px 10px;background:#f5f8fc;color:#778;font-weight:600">Bids:</span>'+[['gc','GC'],['erate','E-Rate'],['all','All']].map(function(x){var on=KPI.kind===x[0];return '<button onclick="KPI.set(\''+x[0]+'\')" style="padding:6px 13px;border:0;border-left:1px solid #d6dce8;background:'+(on?'#1B5E9B':'#fff')+';color:'+(on?'#fff':'#445')+';font-weight:600;cursor:pointer">'+x[1]+'</button>';}).join('');
+ if(t&&t.parentNode)t.parentNode.insertBefore(d,t.nextSibling);else{var mc=(host&&host.insertBefore)?host:document.getElementById('main-content');if(mc){d.style.margin='10px 0 4px 20px';mc.insertBefore(d,mc.firstChild);}}};
+['renderDashboard','renderPipeline'].forEach(function(n){var f=window[n];if(typeof f!=='function')return;window[n]=async function(){var r=await f.apply(this,arguments);try{KPI.paint();}catch(e){}return r;};});
+try{if(window.VG&&VG.views&&typeof VG.views.salDash==='function'){var _sd=VG.views.salDash;VG.views.salDash=async function(host){var r=await _sd.apply(this,arguments);try{KPI.paint(host);}catch(e){}return r;};}}catch(e){}
+// GC Contacts: E-Rate districts are tagged, kept out of the GC counts, and shown through their own filter option
+var _fg=window.filterGC;
+if(typeof _fg==='function')window.filterGC=function(){var f=document.getElementById('gc-filter');window._gcErateView=!!(f&&f.value==='erate');try{return _fg.apply(this,arguments);}finally{window._gcErateView=false;}};
+
+var _pa=window.bdAIContext;if(typeof _pa==='function')window.bdAIContext=async function(q){var s='';try{s=await _pa(q);}catch(e){}return s+'\nE-RATE BIDS: Estimating > Bid Opportunities has two sub-tabs, GC Bids and E-Rate Bids. E-Rate Bids are E-Rate Category 2 opportunities (Form 470) from small Texas school districts. The table has the same functions as GC bids (filters, status, follow-ups, notes, assigned to, documents, proposals, Build folders, pipeline, win creates the project) plus Form 470 number, School District / Applicant, number of schools, 470 contact, Allowable Contract Date, services requested, matched keywords with a Relevance tag, and a link to the USAC record. The Form 470 number is the unique key. The daily USAC import (and the Sync now button) only brings in Texas, Original, Category 2, still-open 470s that mention our keywords, and only for districts with 15 schools or fewer (open campuses). School counts and enrollment come from the district cache (seeded from TEA / NCES, then AI web search, then a typed manual override that always wins). 470s whose count cannot be verified, and charters, single schools and libraries, wait in the Needs Review list; consortiums and Education Service Centers are skipped. Extra columns: Priority, Schools, Students, Size (Small / Medium / Large), School Count status, Est. C2 ceiling (a rough estimate from editable per-student amounts), Bid Due Date and its source. The Allowable Contract Date is only the earliest date the district may sign. E-Rate bids are kept out of the Dashboard, Sales and Pipeline numbers unless the Bids toggle is set to E-Rate or All, and E-Rate district contacts are tagged E-Rate in GC Contacts without follow-up dates. One E-Rate bid covers the whole 470; the AI proposal has sections for Cabling and WAPs, Switching routing and firewall, and Fiber, with prices PRE-DISCOUNT and eligible items separated from ineligible ones. Contact the district only through the person named on the 470.';};
 })();
 </script>
 <script id="vg-customers">
