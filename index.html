@@ -8884,7 +8884,7 @@ async function bdAIContext(q){
   }catch(e){return '';}
 }
 
-var APP_VERSION='2.42.2',APP_BUILD_DATE='Nov 11, 2026';
+var APP_VERSION='2.42.3',APP_BUILD_DATE='Nov 11, 2026';
 (function(){function s(){var e=document.getElementById('sb-ver');if(e)e.textContent='Vantage v'+APP_VERSION+' · '+APP_BUILD_DATE;}s();document.addEventListener('DOMContentLoaded',s);})();
 
 </script>
@@ -9602,7 +9602,7 @@ async function pickPages(job,ctx){
     var hits=(t.match(KW)||[]).length,scanned=t.replace(/\s/g,'').length<15;
     pages.push({file:d.f,path:d.path,pdf:pdf,pageNo:p,kind:'pdf',n:p,score:scanned?4:hits,text:t.slice(0,3500),scanned:scanned,total:pdf.numPages,hash:hx});
    }
-  }catch(e){ctx.skipped.push(d.f.name+' (drawing could not be opened)');}
+  }catch(e){ctx.skipped.push(d.f.name+' (drawing could not be opened: '+String(e&&e.message||e).slice(0,140)+')');}
  }
  ctx.allPages=pages;
  var rel=pages.filter(function(p){return p.score>0;}).sort(function(a,b){return b.score-a.score;});
@@ -9883,21 +9883,33 @@ AIP.runJob=async function(job){
   await step(job,'Finding drawing sheets',34,'Found '+(req.data.length)+' data, '+(req.av.length)+' AV, '+(req.security.length)+' security requirements');
   var pages=await P.pickPages(job,ctx),sheets=[],marks=[],grid=AIP.st.grid||2;
   if(!pages.length)await step(job,'Drawings',36,'No drawing pages found - proposal will be based on the documents only');
+  var readOK=0,readFail=[];
   for(var i=0;i<pages.length;i++){
    await step(job,'Reading drawings',36+Math.round(36*i/pages.length),'Sheet '+(i+1)+' of '+pages.length+': '+pages[i].file.name+' p'+pages[i].n+' (whole-sheet pass, '+(grid>1?grid*grid+' zoomed tiles, ':'')+'cross-check)');
-   try{
-    var r=await P.analyzePage(job,pages[i],i,pages.length,lessons,reqTxt,grid);
-    if(Object.keys(r.sheet.counts).length||r.sheet.discipline!=='architectural'){
-     sheets.push(r.sheet);
-     if(r.devices.length){var cv=P.drawMarkup(r.canvas,r.devices,r.sheet);marks.push({data:cv.toDataURL('image/jpeg',0.78),w:cv.width,h:cv.height});}
-    }
-   }catch(e){ctx.skipped.push(pages[i].file.name+' p'+pages[i].n+' ('+(e.message||e)+')');}
+   var lastErr=null,done=false;
+   for(var at=0;at<3&&!done;at++){
+    try{
+     if(at>0){await step(job,'Reading drawings',36+Math.round(36*i/pages.length),'Sheet '+(i+1)+' failed ('+String(lastErr&&lastErr.message||lastErr).slice(0,80)+') - trying again ('+(at+1)+' of 3)');await new Promise(function(r){setTimeout(r,2500*at);});}
+     var r=await P.analyzePage(job,pages[i],i,pages.length,lessons,reqTxt,grid);
+     readOK++;done=true;
+     if(Object.keys(r.sheet.counts).length||r.sheet.discipline!=='architectural'){
+      sheets.push(r.sheet);
+      if(r.devices.length){var cv=P.drawMarkup(r.canvas,r.devices,r.sheet);marks.push({data:cv.toDataURL('image/jpeg',0.78),w:cv.width,h:cv.height});}
+     }
+    }catch(e){lastErr=e;}
+   }
+   if(!done){var why=pages[i].file.name+' p'+pages[i].n+' ('+String(lastErr&&lastErr.message||lastErr).slice(0,140)+')';ctx.skipped.push(why);readFail.push(why);}
+  }
+  // never write a $0 proposal when the drawings could not be read
+  if(ctx.drawings.length&&!readOK){
+   throw new Error('The drawings could not be read, so no quantities exist. '+(ctx.skipped.length?'Reasons: '+ctx.skipped.slice(0,4).join(' | '):'No drawing pages were found in the drawing files.')+' Nothing was saved. Fix the cause and run the job again.');
   }
   var totals=totalsOf(sheets);
   await step(job,'Writing SOW summaries',74,'Totals: '+Object.keys(totals).map(function(k){return TYPES[k].label+' '+totals[k];}).join(', '));
   var sums=await writeSummaries(job,bid,proj,req,sheets,totals,ctx);
   await step(job,'Writing proposal',80,'Learning the writing style from your saved proposals and building the proposal');
   var gen=await generateProposal(job,bid,proj,req,sheets,totals,lessons);
+  if(readFail.length){gen.flags=(gen.flags||[]).concat(['WARNING: '+readFail.length+' drawing sheet(s) could NOT be read, so their devices are missing from the quantities: '+readFail.slice(0,6).join('; ')]);}
   // proposal row
   var today=new Date().toISOString().split('T')[0],taxRate=8.25,allItems=[],sub=0,taxable=0;
   (gen.sections||[]).forEach(function(s,si){(s.items||[]).forEach(function(it,ix){var amt=Math.round(it.qty*it.rate*100)/100;sub+=amt;if(it.taxable!==false)taxable+=amt;allItems.push({section_id:'ai_sec_'+si,section_header:s.header||'',sort_order:si*1000+ix,product_service:it.product,description:it.description||'',qty:it.qty,rate:it.rate,amount:amt,cost:it.cost||0,margin:0,taxable:it.taxable!==false});});});
@@ -9952,7 +9964,7 @@ AIP.runJob=async function(job){
   if(!training&&AIP.xcheck){ // second opinions from other AI platforms -> one Accurate Proposal + a report (extra files only; everything above is unchanged)
    try{var xo=await AIP.xcheck(job,{bid:bid,proj:proj,ref:ref,pname:pname,addr:addr,ctx:ctx,req:req,sheets:sheets,totals:totals,sums:sums,gen:gen,lessons:lessons,put:put,sref:sref,propData:propData,gcRow:gcRow,taxRate:taxRate});
     if(xo){(xo.outputs||[]).forEach(function(n){if(failedPuts.indexOf(n)<0){result.outputs.push(n);}});result.xcheck=xo.summary||null;}
-   }catch(e){console.warn('Cross-check failed',e);result.xcheck={error:String(e&&e.message||e).slice(0,300)};}
+   }catch(e){console.warn('Cross-check failed',e);result.xcheck={error:String(e&&e.message||e).slice(0,300)};try{bdToast('Cross-check failed: '+String(e&&e.message||e).slice(0,120));}catch(x){}}
   }
   await upd(job,{status:'done',stage:'Done',progress:100,proposal_id:propId,result:result,finished_at:new Date().toISOString(),error:null});
   try{if(!training)await logAct('AI created proposal','proposals',propId,'Vantage AI created "'+pname+'" (Under Review)');}catch(e){}
@@ -12886,12 +12898,17 @@ async function shadow(job,C,prov,pct0,pct1){
   res.spec=AIP.spec?JSON.parse(JSON.stringify(AIP.spec)):null;
   var reqTxt=['data','av','security'].map(function(c){return c.toUpperCase()+': '+(req[c]||[]).slice(0,12).map(function(x){return (x.qty?x.qty+' x ':'')+x.requirement;}).join('; ');}).join('\n');
   await st('Finding the drawing sheets',0.2);
-  var pages=await P.pickPages(job,C.ctx),sheets=[],grid=AIP.st.grid||2;
+  var pages=await P.pickPages(job,C.ctx),sheets=[],grid=AIP.st.grid||2,okN=0;
   for(var i=0;i<pages.length;i++){
    await st('Sheet '+(i+1)+' of '+pages.length+': '+pages[i].file.name+' p'+pages[i].n,0.2+0.55*i/Math.max(1,pages.length));
-   try{var r=await P.analyzePage(job,pages[i],i,pages.length,C.lessons,reqTxt,grid);if(Object.keys(r.sheet.counts).length||r.sheet.discipline!=='architectural')sheets.push(r.sheet);}
-   catch(e){res.skipped=(res.skipped||[]).concat([pages[i].file.name+' p'+pages[i].n+' ('+(e.message||e)+')']);}
+   var le=null,dn=false;
+   for(var at=0;at<3&&!dn;at++){
+    try{if(at>0)await new Promise(function(q){setTimeout(q,2500*at);});var r=await P.analyzePage(job,pages[i],i,pages.length,C.lessons,reqTxt,grid);okN++;dn=true;if(Object.keys(r.sheet.counts).length||r.sheet.discipline!=='architectural')sheets.push(r.sheet);}
+    catch(e){le=e;}
+   }
+   if(!dn)res.skipped=(res.skipped||[]).concat([pages[i].file.name+' p'+pages[i].n+' ('+String(le&&le.message||le).slice(0,140)+')']);
   }
+  if(C.ctx.drawings.length&&!okN)throw new Error('could not read the drawings ('+((res.skipped||[]).slice(0,2).join(' | ')||'no pages found')+')');
   var totals=P.totalsOf(sheets);
   await st('Writing the proposal',0.8);
   var gen=await P.generateProposal(job,C.bid,C.proj,req,sheets,totals,C.lessons);
@@ -14854,7 +14871,7 @@ function isDept(k){return !!(VG.MODS&&VG.MODS[k]);}
 function copy(o){return JSON.parse(JSON.stringify(o));}
 
 var _pa=window.bdAIContext;if(typeof _pa==='function')window.bdAIContext=async function(q){var s='';try{s=await _pa(q);}catch(e){}
- return s+'\nDASHBOARD KPI CARDS (Total bids, Revenue won, Follow-ups overdue, Tasks due today) are visible to Admin only by default; Admin can turn them on for other groups in Management > Modules & Group Permissions by adding Dashboard KPI Cards to that group. MANAGEMENT (admin): Modules & Group Permissions shows each group with tags of the sections it can open; + Add opens a list to pick one or more sections, x removes one, then Save changes. Reporting Lines is an org chart (Management): search a person to see who they report to and who reports to them, expand/collapse by manager or department, click a person and Change manager (admin only, loops blocked). The New User form has a Reports to field; Edit User can change it. Timesheet and approval routing uses these reporting lines.';};
+ return s+'\nAI PROPOSAL DRAWINGS: if the AI cannot read the drawing sheets, the job stops with the reason instead of making a proposal with quantities of 0; failed sheets are retried twice, and sheets still unread are named in the review flags. The Cross-Check marks a platform failed if it cannot read the drawings.'+'\nDASHBOARD KPI CARDS (Total bids, Revenue won, Follow-ups overdue, Tasks due today) are visible to Admin only by default; Admin can turn them on for other groups in Management > Modules & Group Permissions by adding Dashboard KPI Cards to that group. MANAGEMENT (admin): Modules & Group Permissions shows each group with tags of the sections it can open; + Add opens a list to pick one or more sections, x removes one, then Save changes. Reporting Lines is an org chart (Management): search a person to see who they report to and who reports to them, expand/collapse by manager or department, click a person and Change manager (admin only, loops blocked). The New User form has a Reports to field; Edit User can change it. Timesheet and approval routing uses these reporting lines.';};
 /* ---------- Group permissions: chips ---------- */
 function ensureDraft(){var g=getGroups();getCustomGroups().forEach(function(n){if(!g[n])g[n]=['dashboard','tasks'];});
  if(!GP.draft||!GP.dirty){GP.draft=copy(g);}else{Object.keys(g).forEach(function(n){if(!GP.draft[n])GP.draft[n]=g[n].slice();});Object.keys(GP.draft).forEach(function(n){if(!g[n]&&!GP.dirty)delete GP.draft[n];});}}
