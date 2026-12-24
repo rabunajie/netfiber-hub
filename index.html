@@ -8884,7 +8884,7 @@ async function bdAIContext(q){
   }catch(e){return '';}
 }
 
-var APP_VERSION='2.42.3',APP_BUILD_DATE='Nov 11, 2026';
+var APP_VERSION='2.42.4',APP_BUILD_DATE='Nov 11, 2026';
 (function(){function s(){var e=document.getElementById('sb-ver');if(e)e.textContent='Vantage v'+APP_VERSION+' · '+APP_BUILD_DATE;}s();document.addEventListener('DOMContentLoaded',s);})();
 
 </script>
@@ -9872,11 +9872,13 @@ AIP.runJob=async function(job){
    try{AIP._gcn=await AIP.gcNotesOf(bid.ref)||'';}catch(e){AIP._gcn='';}
    if(AIP._gcn.trim()){await step(job,'Reading the GC notes first',6,'Reading the GC email / notes ('+AIP._gcn.length+' characters) before the project documents');AIP._gcd=await AIP.digestGcNotes(AIP._gcn);}
    else AIP._gcn='';
+   // E-Rate: the 470 text itself is the source document (nothing is written to Build)
+   if(bid.bid_type==='erate'&&!AIP._gcn.trim()&&window.ER&&ER.desc){try{AIP._gcn=ER.desc(bid);await step(job,'Reading the 470',6,'Using the Form 470 text on the bid as a source document');}catch(e){AIP._gcn='';}}
   }
   if(rerunInfo)await step(job,'Re-run with your review',5,'Applying '+rerunInfo.review_points+' review point(s) and '+(lessons.split('\n').length)+' lesson line(s); every drawing sheet is read again (saved sheet results are NOT reused)');
   await step(job,'Reading files',6,'Project "'+proj.name+'" - reading every file (7.0 REFERENCE, FORMS & TEMPLATES first)');
   var ctx=await P.readFiles(job,proj);
-  if(!ctx.docs.length&&!ctx.drawings.length)throw new Error('No readable files found in the Build project yet.');
+  if(!ctx.docs.length&&!ctx.drawings.length&&!(bid&&bid.bid_type==='erate'&&AIP._gcn&&AIP._gcn.trim()))throw new Error('No readable files found in the Build project yet.');
   await step(job,'Reading SOW documents',20,ctx.docs.length+' documents, '+ctx.drawings.length+' drawing files');
   var req=await P.extractRequirements(job,ctx,bid,lessons);
   var reqTxt=['data','av','security'].map(function(c){return c.toUpperCase()+': '+(req[c]||[]).slice(0,12).map(function(x){return (x.qty?x.qty+' x ':'')+x.requirement;}).join('; ');}).join('\n');
@@ -14472,6 +14474,12 @@ ER.paint=function(){
   if(ER._sortKind!=='erate'){window._bidSort={key:'priority',dir:-1};ER._sortKind='erate';}
   ER.paintFilters();try{filterBids();}catch(e){}
  }};
+document.addEventListener('dblclick',function(e){
+ if(window._bidKind!=='erate')return;
+ var t=e.target;if(!t||!t.closest||t.closest('button,input,select,textarea,a,label'))return;
+ var tr=t.closest('#main-content table tr');if(!tr)return;var cb=tr.querySelector('.bid-chk');if(!cb)return;
+ var id=cb.getAttribute('data-id');if(id&&typeof editBid==='function'){try{window.getSelection().removeAllRanges();}catch(x){}editBid(id);}
+});
 ER.go=function(k){if(window._bidKind===k)return;window._bidKind=k;renderBids();};
 // ---- the form ----
 function kindNow(){return window._bmKind||window._bidKind||'gc';}
@@ -14566,7 +14574,7 @@ ER.fmt=function(r){
  L.push('  Skipped as consortium / ESC: '+(r.skipped_consortium_esc==null?'?':r.skipped_consortium_esc));
  L.push('  School counts came from: seeded list '+(cs.from_seed||0)+', web search '+(cs.from_web||0)+', manual override '+(cs.from_manual_override||0));
  L.push('  Web lookups: '+(lk.done||0)+' done, '+(lk.pending||0)+' waiting for the next run, '+(lk.errors||0)+' failed · district cache rows: '+(r.cache_rows==null?'?':r.cache_rows));
- L.push('  Attachments saved: '+(r.docs_saved||0)+(r.attachment_problems?' · bids with attachment problems: '+r.attachment_problems:''));
+ 
  if(r.error)L.push('\nProblem: '+(r.error.message||r.error));
  if(r.detected){var d=r.detected;L.push('\nUSAC FIELD NAMES FOUND:');L.push('  470 # = '+(d.app||'?')+' · state = '+(d.state||'?')+' · category = '+(d.cat||'?')+' · form version = '+(d.ver||'(none)'));
   L.push('  applicant = '+(d.name||'?')+' · BEN = '+(d.ben||'(none)')+' · applicant type = '+(d.atype||'(none)')+' · county = '+(d.county||'(none)'));
@@ -14601,23 +14609,10 @@ ER.desc=function(b){
   'Keywords matched: '+(b.matched_keywords||'none'),'',
   'NOTES: E-Rate Category 2. Many 470s are description-only (no drawings, no quantities). Build the scope from this text, list assumptions, flag that a site walk is needed. Contact the district only through the person named on the 470.'];
  return L.join('\n');};
-ER.prepare=async function(b){
- var pid=await BX.projId(b.ref);if(!pid)return;
- var fid=await BX.folderId(pid,['0.0 HAND-OFF DOCS','Kickoff Meeting']);
- var nm='ERATE_470_'+b.erate_470+'.txt';
- var ex=await sb.from('build_files').select('id').eq('project_id',pid).eq('folder_id',fid).eq('name',nm).eq('is_deleted',false).limit(1);
- if(!(ex.data&&ex.data.length)){
-  var txt=ER.desc(b),blob=new Blob([txt],{type:'text/plain'});
-  var row=await BX.put(pid,fid,nm,blob,'text/plain',txt);
-  // the documents are complete, so the engine does not need to wait for more uploads
-  try{await sb.from('build_files').update({updated_at:new Date(Date.now()-25*60000).toISOString()}).eq('id',row.id);}catch(e){}
- }
- // attachments downloaded from USAC arrive as unread files: let the AI read them
- try{var pend=await sb.from('build_files').select('*').eq('project_id',pid).eq('index_status','pending').eq('is_deleted',false).limit(8);
-  for(var i=0;i<(pend.data||[]).length;i++){var f=pend.data[i];if(!/^470-/.test(f.name))continue;var dl=await sb.storage.from('build-files').download(f.storage_path);if(dl&&dl.data&&typeof bdQueueIndex==='function')await bdQueueIndex(f,dl.data);}
- }catch(e){console.warn('erate index',e);}
-};
-ER.prepareAll=async function(){
+// The AI never creates Build folders or files for E-Rate bids. You create the Build project and upload the documents yourself (same as GC bids).
+ER.prepare=async function(b){return;};
+ER.prepareAll=async function(){return;
+ var _unused=0;
  var pf=await sb.from('profiles').select('id,full_name');var ai=(pf.data||[]).filter(function(p){return /vantage\s*ai/i.test(p.full_name||'');}).map(function(p){return p.id;});
  if(!ai.length)return;
  var br=await sb.from('bids').select('*').eq('bid_type','erate').eq('status','Under Review');
@@ -14871,7 +14866,7 @@ function isDept(k){return !!(VG.MODS&&VG.MODS[k]);}
 function copy(o){return JSON.parse(JSON.stringify(o));}
 
 var _pa=window.bdAIContext;if(typeof _pa==='function')window.bdAIContext=async function(q){var s='';try{s=await _pa(q);}catch(e){}
- return s+'\nAI PROPOSAL DRAWINGS: if the AI cannot read the drawing sheets, the job stops with the reason instead of making a proposal with quantities of 0; failed sheets are retried twice, and sheets still unread are named in the review flags. The Cross-Check marks a platform failed if it cannot read the drawings.'+'\nDASHBOARD KPI CARDS (Total bids, Revenue won, Follow-ups overdue, Tasks due today) are visible to Admin only by default; Admin can turn them on for other groups in Management > Modules & Group Permissions by adding Dashboard KPI Cards to that group. MANAGEMENT (admin): Modules & Group Permissions shows each group with tags of the sections it can open; + Add opens a list to pick one or more sections, x removes one, then Save changes. Reporting Lines is an org chart (Management): search a person to see who they report to and who reports to them, expand/collapse by manager or department, click a person and Change manager (admin only, loops blocked). The New User form has a Reports to field; Edit User can change it. Timesheet and approval routing uses these reporting lines.';};
+ return s+'\nE-RATE BIDS: double-click a row to edit. Vantage AI never creates Build projects or folders for E-Rate bids: the user creates the Build project for the bids he pursues, uploads the documents, then assigns the bid to Vantage AI.'+'\nAI PROPOSAL DRAWINGS: if the AI cannot read the drawing sheets, the job stops with the reason instead of making a proposal with quantities of 0; failed sheets are retried twice, and sheets still unread are named in the review flags. The Cross-Check marks a platform failed if it cannot read the drawings.'+'\nDASHBOARD KPI CARDS (Total bids, Revenue won, Follow-ups overdue, Tasks due today) are visible to Admin only by default; Admin can turn them on for other groups in Management > Modules & Group Permissions by adding Dashboard KPI Cards to that group. MANAGEMENT (admin): Modules & Group Permissions shows each group with tags of the sections it can open; + Add opens a list to pick one or more sections, x removes one, then Save changes. Reporting Lines is an org chart (Management): search a person to see who they report to and who reports to them, expand/collapse by manager or department, click a person and Change manager (admin only, loops blocked). The New User form has a Reports to field; Edit User can change it. Timesheet and approval routing uses these reporting lines.';};
 /* ---------- Group permissions: chips ---------- */
 function ensureDraft(){var g=getGroups();getCustomGroups().forEach(function(n){if(!g[n])g[n]=['dashboard','tasks'];});
  if(!GP.draft||!GP.dirty){GP.draft=copy(g);}else{Object.keys(g).forEach(function(n){if(!GP.draft[n])GP.draft[n]=g[n].slice();});Object.keys(GP.draft).forEach(function(n){if(!g[n]&&!GP.dirty)delete GP.draft[n];});}}
