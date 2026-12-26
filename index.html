@@ -8884,7 +8884,7 @@ async function bdAIContext(q){
   }catch(e){return '';}
 }
 
-var APP_VERSION='2.42.5',APP_BUILD_DATE='Nov 11, 2026';
+var APP_VERSION='2.42.6',APP_BUILD_DATE='Nov 11, 2026';
 (function(){function s(){var e=document.getElementById('sb-ver');if(e)e.textContent='Vantage v'+APP_VERSION+' · '+APP_BUILD_DATE;}s();document.addEventListener('DOMContentLoaded',s);})();
 
 </script>
@@ -14417,10 +14417,14 @@ ER.tier=function(b){var n=b.students;if(n==null||n==='')return '';n=+n;return n<
 ER.ceiling=function(b){var n=b.students,ps=+ER.S.c2_per_student||0,pm=+ER.S.c2_per_school_min||0,sc=+b.num_schools||0;if(!ps&&!pm)return null;
  if(n==null||n===''){return (pm&&sc)?pm*sc:null;} // enrollment unknown: only the per-school minimum is known (shown as a minimum)
  var v=ps?(+n)*ps:0;if(pm&&sc)v=Math.max(v,pm*sc);return v;};
+ER.c2Has=function(b){return b&&b.c2_checked_at&&b.c2_available!=null&&b.c2_match&&b.c2_match!=='none';};
+ER.c2Tip=function(b){if(!b||!b.c2_checked_at)return 'Not checked at USAC yet. Press "Refresh C2 budgets" or wait for the daily sync.';if(!ER.c2Has(b))return 'Not found in USAC\'s C2 budget data (checked '+String(b.c2_checked_at).slice(0,10)+')';
+ return 'USAC C2 budget '+(b.c2_cycle||'')+' ('+(b.c2_version||'?')+'): total '+ER.$(b.c2_budget)+' - funded '+ER.$(b.c2_funded)+' - pending '+ER.$(b.c2_pending)+' = AVAILABLE '+ER.$(b.c2_available)+'. Matched by '+(b.c2_match||'?')+(b.c2_ben?' (BEN '+b.c2_ben+')':'')+', checked '+String(b.c2_checked_at).slice(0,10)+'. Does not include invoices still being processed.';};
+ER.cap=function(b){return ER.c2Has(b)?+b.c2_available:ER.ceiling(b);};
 ER.ceilMin=function(b){return (b.students==null||b.students==='');};
 ER.sanity=function(b){var s=+b.num_schools,n=+b.students;if(!s||!n)return '';if(s<=5&&n>20000)return 'Check: '+s+' schools but '+n.toLocaleString('en-US')+' students';var r=n/s;if(s>=3&&r<40)return 'Check: only '+Math.round(r)+' students per school';if(r>4000)return 'Check: '+Math.round(r).toLocaleString('en-US')+' students per school';return '';};
 // priority 0-100: keyword matches (up to 60) + budget ceiling (up to 20) + size tier (up to 10) + days left (up to 15); unverified counts lose 5
-ER.priority=function(b){var p=Math.min(6,+b.relevance||0)*10;var c=ER.ceiling(b);if(c!=null)p+=c>=500000?20:c>=150000?14:c>=50000?8:c>0?3:0;var t=ER.tier(b);p+=t==='Medium'?10:t==='Large'?8:t==='Small'?6:0;var d=b.due_date?ddiff(b.due_date):null;if(d!=null){if(d<0)p-=20;else p+=d<=7?15:d<=14?10:d<=28?5:0;}if(b.count_status==='Needs Review'||b.count_status==='Unknown'||!b.count_status)p-=5;return Math.max(0,Math.min(100,Math.round(p)));};
+ER.priority=function(b){var p=Math.min(6,+b.relevance||0)*10;var c=ER.cap(b);if(c!=null)p+=c>=500000?20:c>=150000?14:c>=50000?8:c>0?3:0;var t=ER.tier(b);p+=t==='Medium'?10:t==='Large'?8:t==='Small'?6:0;var d=b.due_date?ddiff(b.due_date):null;if(d!=null){if(d<0)p-=20;else p+=d<=7?15:d<=14?10:d<=28?5:0;}if(b.count_status==='Needs Review'||b.count_status==='Unknown'||!b.count_status)p-=5;return Math.max(0,Math.min(100,Math.round(p)));};
 ER.f={tier:'',cs:'',rel:'',flag:''};
 ER.pass=function(b){var f=ER.f;if(f.tier&&ER.tier(b)!==f.tier)return false;if(f.cs&&(b.count_status||'Unknown')!==f.cs)return false;if(f.rel&&(+b.relevance||0)<+f.rel)return false;if(f.flag==='verify'&&!b.verify_flag)return false;if(f.flag==='sanity'&&!ER.sanity(b))return false;if(f.flag==='attach'&&!/FAILED|could not|problem/i.test(b.attach_log||''))return false;return true;};
 ER.cols=function(){
@@ -14434,6 +14438,7 @@ ER.cols=function(){
  a.push({key:'tier',label:'Size',def:1,sort:function(r){var t=ER.tier(r);return t==='Small'?1:t==='Medium'?2:t==='Large'?3:'';},td:function(r){var t=ER.tier(r);return '<td style="font-size:11.5px">'+(t?'<span style="background:#eef1f6;border-radius:9px;padding:2px 9px;font-weight:600">'+t+'</span>':'<span style="color:#aaa">—</span>')+'</td>';}});
  a.push({key:'cstatus',label:'School Count',def:1,sort:function(r){return String(r.count_status||'Unknown');},td:function(r){var s=r.count_status||'Unknown',c=s==='Verified'?['#1D7A55','#e3f5ec']:s==='Manual override'?['#1B5E9B','#e6f0fa']:s==='Needs Review'?['#a05a00','#fff1d6']:['#667','#eef1f6'];return '<td><span style="font-size:11px;font-weight:700;color:'+c[0]+';background:'+c[1]+';border-radius:9px;padding:2px 9px;white-space:nowrap">'+esc(s)+'</span></td>';}});
  a.push({key:'ceiling',label:'Est. C2 ceiling (rough estimate)',def:1,sort:function(r){var c=ER.ceiling(r);return c==null?'':c;},td:function(r){var c=ER.ceiling(r);return '<td style="font-size:12px;text-align:right;white-space:nowrap" title="Rough estimate from the editable per-student amount (Settings). Not a quote.">'+(c==null?'<span style="color:#aaa">—</span>':(ER.ceilMin(r)?'<span title="Enrollment unknown: this is only the per-school minimum x schools">≥ ':'≈ ')+ER.$(c)+(ER.ceilMin(r)?'</span>':''))+'</td>';}});
+ a.push({key:'c2avail',label:'C2 budget left (USAC)',def:1,sort:function(r){return ER.c2Has(r)?+r.c2_available:-1;},td:function(r){var h=ER.c2Has(r),low=h&&r.c2_budget>0&&r.c2_available/r.c2_budget<0.25;return '<td style="font-size:12px;text-align:right;white-space:nowrap" title="'+esc(ER.c2Tip(r))+'">'+(h?'<b style="color:'+(r.c2_available<=0?'#c0392b':low?'#a05a00':'#1D7A55')+'">'+ER.$(r.c2_available)+'</b><div style="font-size:10.5px;color:#889">of '+ER.$(r.c2_budget)+(r.c2_version&&r.c2_version!=='Confirmed'?' · '+esc(r.c2_version):'')+'</div>':'<span style="color:#aaa">'+(r.c2_checked_at?'not at USAC':'—')+'</span>')+'</td>';}});
  a.push({key:'sanity',label:'Check',def:0,extra:1,sort:function(r){return ER.sanity(r)?1:0;},td:function(r){var s=ER.sanity(r);return '<td style="font-size:11.5px;color:#a05a00">'+(s?'⚠ '+esc(s):'')+'</td>';}});
  a.push({key:'relevance',label:'Relevance',def:1,sort:function(r){return r.relevance||0;},td:function(r){return '<td>'+relTag(r.relevance||0)+'</td>';}});
  a.push({key:'allow',label:'Allowable Contract Date',def:1,sort:function(r){return r.allowable_date||'';},td:function(r){var st='font-size:12px;';if(r.allowable_date&&ddiff(r.allowable_date)<=0&&r.status==='Under Review')st+='color:#E24B4A;font-weight:700;';return '<td style="'+st+'" title="Earliest date the district may sign. Not necessarily the bid deadline.">'+(r.allowable_date?fmtD(r.allowable_date):'—')+'</td>';}});
@@ -14553,7 +14558,7 @@ ER.svcPdf=async function(b){
   d.setFont('helvetica','normal');d.setFontSize(10);d.text((b.applicant||b.gc||'')+'   |   470 #'+(b.erate_470||''),M,48);y=84;
   var c=ER.ceiling(b);
   var info=[['Applicant / district',b.applicant||b.gc||'-'],['Form 470 number',b.erate_470||'-'],['Our reference',b.ref||'-'],['Open schools',b.num_schools==null?'not verified':String(b.num_schools)],['Enrollment',b.students==null?'not verified':String(b.students)],
-   ['Est. C2 ceiling (rough)',c==null?'-':(ER.ceilMin(b)?'at least ':'about ')+ER.$(c)],['Allowable Contract Date',b.allowable_date||'-'],['Bid due date',b.due_date||'-'],['Contact on the 470',[b.poc,b.email,b.phone].filter(Boolean).join('  |  ')||'-'],['USAC record',b.usac_url||'-']];
+   ['Est. C2 ceiling (rough)',c==null?'-':(ER.ceilMin(b)?'at least ':'about ')+ER.$(c)],['C2 budget left (USAC)',ER.c2Has(b)?ER.$(b.c2_available)+' of '+ER.$(b.c2_budget)+' ('+(b.c2_cycle||'')+', '+(b.c2_version||'?')+'), funded '+ER.$(b.c2_funded)+', pending '+ER.$(b.c2_pending):'not available'],['Allowable Contract Date',b.allowable_date||'-'],['Bid due date',b.due_date||'-'],['Contact on the 470',[b.poc,b.email,b.phone].filter(Boolean).join('  |  ')||'-'],['USAC record',b.usac_url||'-']];
   d.setTextColor(30);
   info.forEach(function(r,i){var v=d.splitTextToSize(String(r[1]),W-2*M-150),h=Math.max(18,v.length*12+8);need(h);if(i%2===0){d.setFillColor(243,246,250);d.rect(M,y,W-2*M,h,'F');}
    d.setFont('helvetica','bold');d.setFontSize(9);d.text(r[0],M+8,y+13);d.setFont('helvetica','normal');d.text(v,M+150,y+13);y+=h;});
@@ -14579,6 +14584,7 @@ ER.info=function(r){
  if(r.verify_flag)L.push('<span style="color:#a05a00">⚠ '+esc(r.verify_flag)+'</span>');
  if(sn)L.push('<span style="color:#a05a00">⚠ '+esc(sn)+'</span>');
  L.push('<b>Size:</b> '+(ER.tier(r)||'—')+' · <b>Est. C2 ceiling (rough estimate):</b> '+(c==null?'— (needs the school count or enrollment)':(ER.ceilMin(r)?'≥ ':'≈ ')+ER.$(c)+(ER.ceilMin(r)?' (enrollment unknown, per-school minimum only)':''))+' · <b>Priority:</b> '+ER.priority(r));
+ L.push('<b>USAC C2 budget:</b> '+(ER.c2Has(r)?'<b>'+ER.$(r.c2_available)+' left</b> of '+ER.$(r.c2_budget)+' ('+esc(r.c2_cycle||'')+', '+esc(r.c2_version||'?')+') · funded '+ER.$(r.c2_funded)+' · pending '+ER.$(r.c2_pending)+' · matched by '+esc(r.c2_match)+' · checked '+esc(String(r.c2_checked_at).slice(0,10)):esc(ER.c2Tip(r))));
  L.push('<b>Bid due date source:</b> '+esc(r.due_source||'not set')+' · <b>Allowable Contract Date</b> is the earliest date the district may sign, not necessarily the deadline.');
  if(r.attach_log)L.push('<b>Attachments:</b> <span'+(/FAILED|could not|problem/i.test(r.attach_log)?' style="color:#c0392b"':'')+'>'+esc(r.attach_log)+'</span>');
  return L.join('<br>');};
@@ -14601,6 +14607,7 @@ ER.paintSync=async function(){
  var bs='padding:6px 11px;border-radius:8px;border:1px solid #d6dce8;background:#fff;color:#556;font-size:11.5px;cursor:pointer';
  el.innerHTML=err+'<span>Last synced: <b>'+esc(last)+'</b>'+(st&&st.last_synced_at?' · '+(st.last_added||0)+' new, '+(st.last_updated||0)+' updated':'')+'</span>'
   +'<button id="er-sync-btn" onclick="ER.sync()" style="padding:6px 13px;border-radius:8px;border:1px solid #1D9E75;background:#fff;color:#1D9E75;font-weight:600;font-size:12px;cursor:pointer">Sync now</button>'
+  +'<button id="er-c2-btn" onclick="ER.c2Refresh()" title="Look up each district\'s remaining Category 2 budget at USAC" style="padding:6px 13px;border-radius:8px;border:1px solid #1B5E9B;background:#fff;color:#1B5E9B;font-weight:600;font-size:12px;cursor:pointer">Refresh C2 budgets</button>'
   +(st&&st.last_result&&st.last_result.fields?'<button onclick="ER.report()" style="'+bs+'">Last report</button>':'')
   +'<button onclick="ER.tools(\'review\')" style="'+bs+(nr?';border-color:#e0a030;color:#a05a00;font-weight:700':'')+'">Needs Review'+(nr!=null?' ('+nr+')':'')+'</button>'
   +'<button onclick="ER.tools(\'districts\')" style="'+bs+'">Districts &amp; settings</button>';
@@ -14617,13 +14624,27 @@ ER.fmt=function(r){
  L.push('  Skipped as consortium / ESC: '+(r.skipped_consortium_esc==null?'?':r.skipped_consortium_esc));
  L.push('  School counts came from: seeded list '+(cs.from_seed||0)+', web search '+(cs.from_web||0)+', manual override '+(cs.from_manual_override||0));
  L.push('  Web lookups: '+(lk.done||0)+' done, '+(lk.pending||0)+' waiting for the next run, '+(lk.errors||0)+' failed · district cache rows: '+(r.cache_rows==null?'?':r.cache_rows));
- 
+ var c2=r.c2_budget;if(c2){L.push('');L.push(c2.error?'C2 BUDGETS: failed ('+c2.error+')':'C2 BUDGETS (USAC): '+(c2.found||0)+' of '+(c2.checked||0)+' bids matched (BEN '+(c2.by_ben||0)+', name '+(c2.by_name||0)+'), '+(c2.not_found||0)+' not found'+((c2.errors&&c2.errors.length)?' · '+c2.errors[0]:''));}
  if(r.error)L.push('\nProblem: '+(r.error.message||r.error));
  if(r.detected){var d=r.detected;L.push('\nUSAC FIELD NAMES FOUND:');L.push('  470 # = '+(d.app||'?')+' · state = '+(d.state||'?')+' · category = '+(d.cat||'?')+' · form version = '+(d.ver||'(none)'));
   L.push('  applicant = '+(d.name||'?')+' · BEN = '+(d.ben||'(none)')+' · applicant type = '+(d.atype||'(none)')+' · county = '+(d.county||'(none)'));
   L.push('  certified date = '+(d.cert||'?')+' · allowable date = '+(d.allow||'?')+' · school count field = '+(d.schools||'(none: the cache decides)'));}
  return L.join('\n');};
 ER.report=async function(){var st=(await sb.from('erate_sync').select('*').eq('id',1).maybeSingle()).data;alert(ER.fmt(st&&st.last_result));};
+ER.c2Refresh=async function(){
+ var b=document.getElementById('er-c2-btn');if(b){b.disabled=true;b.textContent='Checking...';}
+ try{
+  var tok='';try{var ss=await sb.auth.getSession();tok=ss.data.session.access_token;}catch(e){}
+  var r=await fetch(ER.FN,{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tok,'apikey':(typeof SB_ANON!=='undefined'?SB_ANON:(typeof SB_KEY!=='undefined'?SB_KEY:''))},body:JSON.stringify({action:'c2'})});
+  var j=null;try{j=await r.json();}catch(e){}
+  if(!j)throw new Error('The usac-sync function did not answer (HTTP '+r.status+'). Deploy the new version first.');
+  if(j.error&&!j.report)throw new Error(j.error.message||JSON.stringify(j.error));
+  var c=(j.report&&j.report.c2_budget)||{};
+  alert('C2 budgets checked: '+(c.checked||0)+' bids\nFound at USAC: '+(c.found||0)+' (by BEN '+(c.by_ben||0)+', by name '+(c.by_name||0)+')\nNot found: '+(c.not_found||0)+(c.dataset?'\nDataset: '+c.dataset:'')+((c.errors&&c.errors.length)?'\n\nProblems:\n'+c.errors.slice(0,4).join('\n'):'')+(/column .*c2_/i.test(JSON.stringify(c.errors||[]))?'\n\nRun SQL_erate.sql first (new C2 columns).':''));
+ }catch(e){alert('C2 budget check failed: '+(e.message||e));}
+ try{await loadBids();ER.paint();}catch(e){}
+ if(window._bidKind==='erate'){var t=document.getElementById('er-sync');if(t)ER.paintSync();}
+};
 ER.sync=async function(){
  var b=document.getElementById('er-sync-btn');if(b){b.disabled=true;b.textContent='Syncing...';}
  try{
@@ -14646,6 +14667,7 @@ ER.desc=function(b){
   'Applicant / school district: '+(b.applicant||b.gc||''),
   'Number of schools (open campuses): '+(b.num_schools==null?'not verified':b.num_schools)+' ['+(b.count_status||'Unknown')+']',
   'Total enrollment: '+(b.students==null?'not verified':b.students)+' (context only; do NOT price from student count)',
+  'USAC Category 2 budget: '+(ER.c2Has(b)?ER.$(b.c2_available)+' available of '+ER.$(b.c2_budget)+' (pre-discount, '+(b.c2_cycle||'')+'). If our price would exceed the available budget, flag it in the notes.':'not available'),
   'Contact on the 470: '+[b.poc,b.email,b.phone].filter(Boolean).join(' | '),
   'Allowable Contract Date (earliest the district may sign): '+(b.allowable_date||''),
   'USAC record: '+(b.usac_url||''),'','SERVICES REQUESTED (from the 470):',b.services||'(no description given)','',
@@ -14909,7 +14931,7 @@ function isDept(k){return !!(VG.MODS&&VG.MODS[k]);}
 function copy(o){return JSON.parse(JSON.stringify(o));}
 
 var _pa=window.bdAIContext;if(typeof _pa==='function')window.bdAIContext=async function(q){var s='';try{s=await _pa(q);}catch(e){}
- return s+'\nE-RATE CEILING: Est. C2 ceiling = the larger of enrollment x $201.57 and number of schools x $30,175 (FY2026-2030 amounts, editable in E-Rate Settings); with unknown enrollment it shows the per-school minimum as a minimum. A PDF link in Services Requested downloads a structured services PDF.'+'\nE-RATE BIDS: double-click a row to edit. Vantage AI never creates Build projects or folders for E-Rate bids: the user creates the Build project for the bids he pursues, uploads the documents, then assigns the bid to Vantage AI.'+'\nAI PROPOSAL DRAWINGS: if the AI cannot read the drawing sheets, the job stops with the reason instead of making a proposal with quantities of 0; failed sheets are retried twice, and sheets still unread are named in the review flags. The Cross-Check marks a platform failed if it cannot read the drawings.'+'\nDASHBOARD KPI CARDS (Total bids, Revenue won, Follow-ups overdue, Tasks due today) are visible to Admin only by default; Admin can turn them on for other groups in Management > Modules & Group Permissions by adding Dashboard KPI Cards to that group. MANAGEMENT (admin): Modules & Group Permissions shows each group with tags of the sections it can open; + Add opens a list to pick one or more sections, x removes one, then Save changes. Reporting Lines is an org chart (Management): search a person to see who they report to and who reports to them, expand/collapse by manager or department, click a person and Change manager (admin only, loops blocked). The New User form has a Reports to field; Edit User can change it. Timesheet and approval routing uses these reporting lines.';};
+ return s+'\nE-RATE C2 BUDGET LEFT (USAC): real remaining Category 2 budget of the district, from USAC open data (5-year total minus funded minus pending). Green plenty left, orange under 25%, red none. The Refresh C2 budgets button updates it; the daily sync also does. Est. C2 ceiling is only an enrollment-based estimate of the total budget.'+'\nE-RATE CEILING: Est. C2 ceiling = the larger of enrollment x $201.57 and number of schools x $30,175 (FY2026-2030 amounts, editable in E-Rate Settings); with unknown enrollment it shows the per-school minimum as a minimum. A PDF link in Services Requested downloads a structured services PDF.'+'\nE-RATE BIDS: double-click a row to edit. Vantage AI never creates Build projects or folders for E-Rate bids: the user creates the Build project for the bids he pursues, uploads the documents, then assigns the bid to Vantage AI.'+'\nAI PROPOSAL DRAWINGS: if the AI cannot read the drawing sheets, the job stops with the reason instead of making a proposal with quantities of 0; failed sheets are retried twice, and sheets still unread are named in the review flags. The Cross-Check marks a platform failed if it cannot read the drawings.'+'\nDASHBOARD KPI CARDS (Total bids, Revenue won, Follow-ups overdue, Tasks due today) are visible to Admin only by default; Admin can turn them on for other groups in Management > Modules & Group Permissions by adding Dashboard KPI Cards to that group. MANAGEMENT (admin): Modules & Group Permissions shows each group with tags of the sections it can open; + Add opens a list to pick one or more sections, x removes one, then Save changes. Reporting Lines is an org chart (Management): search a person to see who they report to and who reports to them, expand/collapse by manager or department, click a person and Change manager (admin only, loops blocked). The New User form has a Reports to field; Edit User can change it. Timesheet and approval routing uses these reporting lines.';};
 /* ---------- Group permissions: chips ---------- */
 function ensureDraft(){var g=getGroups();getCustomGroups().forEach(function(n){if(!g[n])g[n]=['dashboard','tasks'];});
  if(!GP.draft||!GP.dirty){GP.draft=copy(g);}else{Object.keys(g).forEach(function(n){if(!GP.draft[n])GP.draft[n]=g[n].slice();});Object.keys(GP.draft).forEach(function(n){if(!g[n]&&!GP.dirty)delete GP.draft[n];});}}
