@@ -1274,7 +1274,8 @@ body.view-only button[onclick*="Remove"]{
       <div style="color:#fff;font-size:15px;font-weight:700" id="ilib-title">Item Library</div>
       <button class="btn-sm" onclick="closeModal('item-library-modal')" style="background:rgba(255,255,255,0.2);border-color:rgba(255,255,255,0.3);color:#fff">Close</button>
     </div>
-    <div style="padding:16px;background:#f9fafb;border-bottom:0.5px solid #eee;display:flex;gap:8px;align-items:center">
+    <div id="ilib-tabs" style="display:flex;gap:4px;flex-wrap:wrap;padding:10px 16px 0;background:#f9fafb"></div>
+    <div style="padding:10px 16px 16px;background:#f9fafb;border-bottom:0.5px solid #eee;display:flex;gap:8px;align-items:center">
       <input autocomplete="off" type="text" id="ilib-search" placeholder="Search items..." oninput="renderLibraryItems()" style="flex:1;padding:7px 12px;border:1px solid #e0e0e0;border-radius:8px;font-size:13px;outline:none">
       <button class="btn btn-blue" onclick="openNewItemForm()" style="font-size:12px;padding:7px 14px">+ New Item</button>
     </div>
@@ -1301,6 +1302,7 @@ body.view-only button[onclick*="Remove"]{
         <div class="ifield"><label>Default Rate ($)</label><input autocomplete="off" id="iform-rate" type="number" step="0.01" value="0" min="0"></div>
         <div class="ifield"><label>Default Qty</label><input autocomplete="off" id="iform-qty" type="number" step="1" value="1" min="0"></div>
         <div class="ifield"><label>Default Cost (Internal $)</label><input autocomplete="off" id="iform-cost" type="number" step="0.01" value="0" min="0"></div>
+        <div class="ifield" style="grid-column:1/-1"><label>Category (tab in the Item Library)</label><select autocomplete="off" id="iform-category"><option value="">— Select a category —</option><option>Comm</option><option>AV</option><option>Switches</option><option>Access Point</option><option>Security</option></select></div>
         <div class="ifield"><label>Vendor (Internal — not printed)</label><input autocomplete="off" id="iform-vendor" placeholder="e.g. Accu-Tech, Anixter..."></div>
       </div>
       <div style="display:flex;gap:8px;justify-content:flex-end;margin-top:1.2rem;padding-top:1rem;border-top:1px solid #eee">
@@ -5911,11 +5913,16 @@ async function openItemLibrary(){
 function renderLibraryItems(){
   var items = _itemLibCache.slice();
   var search = (document.getElementById('ilib-search')?document.getElementById('ilib-search').value:'').toLowerCase();
+  var cats=['Comm','AV','Switches','Access Point','Security'],tab=window._ilibTab||'all';
+  var cnt={all:items.length,none:0};cats.forEach(function(c){cnt[c]=0;});items.forEach(function(i){if(cats.indexOf(i.category)>=0)cnt[i.category]++;else cnt.none++;});
+  var tabsEl=document.getElementById('ilib-tabs');
+  if(tabsEl)tabsEl.innerHTML=[['all','All']].concat(cats.map(function(c){return [c,c];})).concat(cnt.none?[['none','Unsorted']]:[]).map(function(t){var on=tab===t[0];return '<button onclick="ilibTab(\''+t[0]+'\')" style="padding:7px 13px;border:1px solid '+(on?'#1B5E9B':'#d6dce8')+';border-bottom:0;border-radius:8px 8px 0 0;background:'+(on?'#1B5E9B':'#fff')+';color:'+(on?'#fff':'#445')+';font-size:12px;font-weight:700;cursor:pointer">'+t[1]+' <span style="opacity:.7;font-weight:600">'+cnt[t[0]]+'</span></button>';}).join('');
+  if(tab==='none')items=items.filter(function(i){return cats.indexOf(i.category)<0;});else if(tab!=='all')items=items.filter(function(i){return i.category===tab;});
   if(search) items = items.filter(function(i){ return ((i.name||'')+' '+(i.description||'')+' '+(i.vendor||'')).toLowerCase().includes(search); });
   var wrap = document.getElementById('ilib-list');
   if(!wrap) return;
   if(!items.length){
-    wrap.innerHTML='<div style="padding:24px;text-align:center;color:#bbb;font-size:13px">No saved items yet. Click "+ New Item" to add one.</div>';
+    wrap.innerHTML='<div style="padding:24px;text-align:center;color:#bbb;font-size:13px">No items here yet. Click "+ New Item" to add one'+((window._ilibTab&&window._ilibTab!=='all'&&window._ilibTab!=='none')?' to '+window._ilibTab:'')+'.</div>';
     return;
   }
   var html = '';
@@ -5937,6 +5944,7 @@ function renderLibraryItems(){
   wrap.innerHTML = html;
 }
 
+function ilibTab(t){window._ilibTab=t;renderLibraryItems();}
 function toggleIlibSelect(id,checked){
   if(checked) _ilibSelected.add(id); else _ilibSelected.delete(id);
   updateIlibSelectedCount();
@@ -5979,6 +5987,7 @@ function openNewItemForm(){
   document.getElementById('iform-qty').value = '1';
   document.getElementById('iform-cost').value = '0';
   document.getElementById('iform-vendor').value = '';
+  document.getElementById('iform-category').value = (['Comm','AV','Switches','Access Point','Security'].indexOf(window._ilibTab)>=0)?window._ilibTab:'';
   document.getElementById('item-form-modal').classList.add('open');
 }
 
@@ -5993,6 +6002,7 @@ function editLibraryItem(id){
   document.getElementById('iform-qty').value = it.qty||1;
   document.getElementById('iform-cost').value = it.cost||0;
   document.getElementById('iform-vendor').value = it.vendor||'';
+  document.getElementById('iform-category').value = it.category||'';
   document.getElementById('item-form-modal').classList.add('open');
 }
 
@@ -6004,9 +6014,12 @@ async function saveLibraryItem(){if(!guardWrite('You cannot edit the library in 
     rate: parseFloat(document.getElementById('iform-rate').value)||0,
     qty:  parseFloat(document.getElementById('iform-qty').value)||1,
     cost: parseFloat(document.getElementById('iform-cost').value)||0,
-    vendor: document.getElementById('iform-vendor').value.trim()
+    vendor: document.getElementById('iform-vendor').value.trim(),
+    category: document.getElementById('iform-category').value||null
   };
   if(!obj.name){ alert('Item name is required.'); return; }
+  if(!id&&!obj.category){ alert('Select a category (Comm, AV, Switches, Access Point or Security).'); return; }
+  if(!obj.category) delete obj.category;
   var err;
   if(id){
     var r = await sb.from('item_library').update(obj).eq('id',id);
@@ -8887,7 +8900,7 @@ async function bdAIContext(q){
   }catch(e){return '';}
 }
 
-var APP_VERSION='2.43.1',APP_BUILD_DATE='Dec 28, 2026';
+var APP_VERSION='2.43.2',APP_BUILD_DATE='Dec 28, 2026';
 (function(){function s(){var e=document.getElementById('sb-ver');if(e)e.textContent='Vantage v'+APP_VERSION+' · '+APP_BUILD_DATE;}s();document.addEventListener('DOMContentLoaded',s);})();
 
 </script>
@@ -9722,7 +9735,7 @@ async function styleSamples(bid){
 }
 async function libraryText(){
  try{var r=await sb.from('item_library').select('*').order('name');window._aipLib=(r.data||[]).filter(function(x){return (+x.rate||0)>0;});}catch(e){window._aipLib=[];}
- return window._aipLib.slice(0,200).map(function(x){return x.name+' | '+(x.description||'').slice(0,120)+' | rate '+x.rate+' | cost '+x.cost;}).join('\n');
+ var out=[];['Comm','AV','Switches','Access Point','Security',''].forEach(function(c){var g=window._aipLib.filter(function(x){return (x.category||'')===c;});if(!g.length)return;out.push('== '+(c||'Uncategorized')+' ==');g.forEach(function(x){out.push(x.name+' | '+(x.description||'').slice(0,120)+' | rate '+x.rate+' | cost '+x.cost);});});return out.slice(0,260).join('\n');
 }
 function totalsOf(sheets){var t={};sheets.forEach(function(s){Object.keys(s.counts).forEach(function(k){t[k]=(t[k]||0)+s.counts[k];});});return t;}
 
@@ -13540,15 +13553,17 @@ window.openNewItemForm=function(){onf.apply(this,arguments);ensureField();ilImg=
 window.editLibraryItem=async function(id){
  var it=_itemLibCache.find(function(i){return i.id===id;});if(!it)return;
  document.getElementById('iform-title').textContent='Edit Item';document.getElementById('iform-id').value=it.id;document.getElementById('iform-name').value=it.name||'';
- document.getElementById('iform-desc').value=it.description||'';document.getElementById('iform-rate').value=it.rate||0;document.getElementById('iform-qty').value=it.qty||1;document.getElementById('iform-cost').value=it.cost||0;document.getElementById('iform-vendor').value=it.vendor||'';
+ document.getElementById('iform-desc').value=it.description||'';document.getElementById('iform-rate').value=it.rate||0;document.getElementById('iform-qty').value=it.qty||1;document.getElementById('iform-cost').value=it.cost||0;document.getElementById('iform-vendor').value=it.vendor||'';document.getElementById('iform-category').value=it.category||'';
  ensureField();ilImg=undefined;showIl();document.getElementById('item-form-modal').classList.add('open');
  await T.loadImgs([id]);if(ilImg===undefined){ilImg=T.imgs[id]||'';showIl();}
 };
 window.saveLibraryItem=async function(){
  if(typeof guardWrite==='function'&&!guardWrite('You cannot edit the library in view-only mode.'))return;
  var id=document.getElementById('iform-id').value;
- var obj={name:document.getElementById('iform-name').value.trim(),description:document.getElementById('iform-desc').value.trim(),rate:parseFloat(document.getElementById('iform-rate').value)||0,qty:parseFloat(document.getElementById('iform-qty').value)||1,cost:parseFloat(document.getElementById('iform-cost').value)||0,vendor:document.getElementById('iform-vendor').value.trim()};
+ var obj={name:document.getElementById('iform-name').value.trim(),description:document.getElementById('iform-desc').value.trim(),rate:parseFloat(document.getElementById('iform-rate').value)||0,qty:parseFloat(document.getElementById('iform-qty').value)||1,cost:parseFloat(document.getElementById('iform-cost').value)||0,vendor:document.getElementById('iform-vendor').value.trim(),category:document.getElementById('iform-category').value||null};
  if(!obj.name){alert('Item name is required.');return;}
+ if(!id&&!obj.category){alert('Select a category (Comm, AV, Switches, Access Point or Security).');return;}
+ if(!obj.category)delete obj.category;
  var res;
  if(id){res=await sb.from('item_library').update(obj).eq('id',id);}else{res=await sb.from('item_library').insert(obj).select().single();if(res&&res.data)id=res.data.id;}
  if(res.error){alert('Error saving item: '+res.error.message);return;}
@@ -15349,6 +15364,8 @@ var _pb=window.bdAIContext;if(typeof _pb==='function')window.bdAIContext=async f
  return s+'\nPROPOSALS (one editor for GC and E-Rate): New Proposal has a Proposal Type box at the top (GC or E-Rate). E-Rate fills the 470 data from an E-Rate bid and pre-ticks the usual sections; SPIN, FCC Registration Number and the FRN screenshot are kept in E-Rate Settings and printed on E-Rate proposals. The E-Rate / RFP Sections box has a tick box for every part: cover letter, scope add-ons (LCP, bundled services, E-Rate requirements, bid package, compliance), NetFiber overview with certifications, Team Resources table, Project References table, Implementation Plan, FRN status, Ordering and assistance, and the E-Rate eligible / USAC split. Any part can be used in a GC proposal too. Company texts, certifications, the references library and the starting team are edited once in Proposals > Proposal Defaults. Line items, scope, exclusions, terms, payment, notes, acknowledgment, additional pages and the signature page are the normal proposal sections. Vantage AI pre-fill drafts items, scope and plan from the 470, never prices.';};
 })();
 
+
+var _pc=window.bdAIContext;if(typeof _pc==='function')window.bdAIContext=async function(q){var s='';try{s=await _pc(q);}catch(e){}return s+'\nITEM LIBRARY TABS: the Item Library (New Proposal > Library) has tabs Comm, AV, Switches, Access Point and Security (plus Unsorted for old items). Every new item needs a category. When looking for an item, look in the tab that matches: cabling and drops = Comm, displays and room systems = AV, network switches = Switches, wireless = Access Point, cameras and access control = Security.';};
 </script>
 </body>
 </html>
