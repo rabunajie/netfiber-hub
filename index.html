@@ -8900,7 +8900,7 @@ async function bdAIContext(q){
   }catch(e){return '';}
 }
 
-var APP_VERSION='2.43.5',APP_BUILD_DATE='Dec 28, 2026';
+var APP_VERSION='2.43.6',APP_BUILD_DATE='Dec 28, 2026';
 (function(){function s(){var e=document.getElementById('sb-ver');if(e)e.textContent='Vantage v'+APP_VERSION+' · '+APP_BUILD_DATE;}s();document.addEventListener('DOMContentLoaded',s);})();
 
 </script>
@@ -15362,7 +15362,8 @@ ERP.forPrint=async function(prop,items,hdr0,ftr){var N={cover470:'',start:'',mid
  P.on=P.on||{};P.text=P.text||{};P.meta=P.meta||{};
  if(P.type!=='erate'&&!Object.keys(P.on).some(function(k){return P.on[k];}))return N;
  await ER.loadS();ERP.D=ERP.loadD();var keep=ERP.P;ERP.P=P;var D=ERP.D,c=D.co,m=P.meta,S=ER.S||{},on=function(k){return P.on[k]===true;},part=function(k){return P.on[k]!==false;},txt=function(k){return P.text[k]!=null?P.text[k]:D.text[k];};
- var hdr='<div style="display:flex;justify-content:space-between;align-items:flex-end;font-size:13px;font-weight:700;color:#1F5C99;padding-bottom:5px;border-bottom:2.5px solid #C62828;margin-bottom:20px"><span>'+X(m.district||'')+'</span><span>'+(m.f470?'FCC Form 470 Number '+X(m.f470):'')+'</span></div>';
+ var hdr='<div style="display:flex;justify-content:space-between;align-items:flex-end;font-size:13px;font-weight:700;color:#111;padding-bottom:5px;border-bottom:2.5px solid #1F5C99;margin-bottom:20px"><span>'+X(m.district||'')+'</span><span>'+(m.f470?'FCC Form 470 Number '+X(m.f470):'')+'</span></div>';
+ var yr=new Date().getFullYear();ftr='<div style="margin-top:16px;padding-top:7px;border-top:1px solid #ddd;font-family:Arial,Helvetica,sans-serif;color:#666"><div style="font-size:8.5px;line-height:1.45;text-align:left;margin-bottom:6px">Proprietary and Confidential. This proposal was prepared by '+X(c.name)+' (&ldquo;NetFiber&rdquo;) for '+X(m.district||'[School District Name]')+' in response to '+(m.f470?'FCC Form 470 No. '+X(m.f470):'[Form 470 / RFP No.]')+'. Except as required by law or E-Rate program rules, its contents may not be shared or used for any purpose other than evaluating this proposal.</div><div style="display:flex;justify-content:space-between;font-size:9px;color:#444"><span>&copy; '+yr+' '+X(c.name)+'</span><span>'+(S.spin?'SPIN '+X(S.spin):'')+'</span></div></div>';
  var n=0;var page=function(title,inner){return '<div data-pgbox="1" style="page-break-before:always;position:relative;min-height:9.5in;box-sizing:border-box;print-color-adjust:exact;-webkit-print-color-adjust:exact">'+hdr+'<div style="font-size:26px;font-weight:700;color:#1F5C99;margin-bottom:16px;font-family:Arial,Helvetica,sans-serif">'+X(title)+'</div><div data-pg="rich" class="erp-l" style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#222;line-height:1.5">'+inner+'</div><div style="position:absolute;bottom:0;left:0;right:0">'+ftr+'</div></div>';};
  if(P.type==='erate'||m.f470)N.cover470='<div style="text-align:center;font-size:13px;font-weight:700;color:#1F5C99;margin:-30px 0 30px">'+X(['FCC Form 470 Number '+(m.f470||''),m.f470date||'',m.fy?('E-Rate '+m.fy):'','Copy'].filter(Boolean).join('   |   '))+'</div>';
  if(P.type==='erate')N.agree=true;
