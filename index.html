@@ -8929,7 +8929,7 @@ async function bdAIContext(q){
   }catch(e){return '';}
 }
 
-var APP_VERSION='2.46.0',APP_BUILD_DATE='Dec 29, 2026';
+var APP_VERSION='2.46.1',APP_BUILD_DATE='Dec 29, 2026';
 (function(){function s(){var e=document.getElementById('sb-ver');if(e)e.textContent='Vantage v'+APP_VERSION+' · '+APP_BUILD_DATE;}s();document.addEventListener('DOMContentLoaded',s);})();
 
 </script>
@@ -15478,7 +15478,7 @@ ERP.forPrint=async function(prop,items,hdr0,ftr0){var N={cover470:'',addr:'',sta
    +tr('E-Rate Ineligible Items',fm(inel))
    +tr(tax>0?'Sales Tax ('+rate+'%)':'Sales Tax (Texas Independent School District Exempt)',fm(tax))
    +tr('Total Pre-Discount Proposal Price',fm(tot),'#DCE6F2',true)
-   +(d?tr('Estimated USAC Share ('+d+'% illustrative E-Rate discount)',fm(usac),'#F7F9FC')+tr('Estimated District Share ('+((inel>0||tax>0)?'non-discount share plus any ineligible items and tax':plain)+')',fm(dist),'#F7F9FC'):'')
+   +(d?tr('Estimated USAC Share ('+d+'% illustrative E-Rate discount)',fm(usac),'#F7F9FC')+tr('Estimated District Share ('+plain+')',fm(dist),'#F7F9FC'):'')
    +'</table>';
   N.split=page((multi?LT(secs.length)+'. ':'')+'Project Cost Summary',cstb);}
  var pg={};
