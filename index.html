@@ -8907,7 +8907,7 @@ async function bdAIContext(q){
   }catch(e){return '';}
 }
 
-var APP_VERSION='2.44.6',APP_BUILD_DATE='Dec 29, 2026';
+var APP_VERSION='2.45.0',APP_BUILD_DATE='Dec 29, 2026';
 (function(){function s(){var e=document.getElementById('sb-ver');if(e)e.textContent='Vantage v'+APP_VERSION+' · '+APP_BUILD_DATE;}s();document.addEventListener('DOMContentLoaded',s);})();
 
 </script>
@@ -9939,19 +9939,21 @@ AIP.runJob=async function(job){
   var today=new Date().toISOString().split('T')[0],taxRate=8.25,allItems=[],sub=0,taxable=0;
   (gen.sections||[]).forEach(function(s,si){(s.items||[]).forEach(function(it,ix){var amt=Math.round(it.qty*it.rate*100)/100;sub+=amt;if(it.taxable!==false)taxable+=amt;allItems.push({section_id:'ai_sec_'+si,section_header:s.header||'',sort_order:si*1000+ix,product_service:it.product,description:it.description||'',qty:it.qty,rate:it.rate,amount:amt,cost:it.cost||0,margin:0,taxable:it.taxable!==false});});});
   sub=Math.round(sub*100)/100;var tax=Math.round(taxable*taxRate/100*100)/100,total=Math.round((sub+tax)*100)/100;
+  var isER=false;try{isER=!!(window.ERP&&ERP.isER&&!training&&ERP.isER(bid,proj));}catch(e){}
   var pname=training?tf.name:((bid&&bid.project)||proj.name);
   var addr=bid?[bid.address].filter(Boolean).join(''):(proj.address||'');
   var propData={estimate_no:ref,project_name:pname,project_city:bid?bid.city||'':'',project_state:bid?bid.state||'':'',project_zip:bid?bid.zip||'':'',project_sow:(bid&&bid.scope)||(AIP.curTrade&&AIP.curTrade.sow)||gen.project_sow||'',ship_to_address:addr,date:today,status:'Under Review',bill_to_company:bid?bid.gc||'':'',bill_to_name:bid?bid.poc||'':'',bill_to_address:'',
-   scope_of_work:gen.scope_of_work||DEFAULT_SCOPE,exclusions:gen.exclusions||DEFAULT_EXCL,general_terms:DEFAULT_TERMS,payment_expectations:DEFAULT_PAYMENT,notes:gen.notes||DEFAULT_PROJ_NOTES,acknowledgment:DEFAULT_ACK,custom_sections:'[]',custom_pages:JSON.stringify(function(){var sp=null;try{sp=AIP.summaryPage(gen);}catch(e){}return sp?[sp]:[];}()),fixed_sections_on:'{}',tax_rate:taxRate,subtotal:sub,tax_amount:tax,total:total,created_by:CU.id,updated_by:CU.id,updated_at:new Date().toISOString(),ai_generated:true,ai_job_id:job.id,bid_id:job.bid_id||null};
-  try{if(window.ER&&ER.shapeProp)ER.shapeProp(propData,bid);}catch(e){}
+   scope_of_work:gen.scope_of_work||DEFAULT_SCOPE,exclusions:gen.exclusions||DEFAULT_EXCL,general_terms:DEFAULT_TERMS,payment_expectations:DEFAULT_PAYMENT,notes:gen.notes||DEFAULT_PROJ_NOTES,acknowledgment:DEFAULT_ACK,custom_sections:'[]',custom_pages:JSON.stringify(function(){var sp=null;if(isER)return [];try{sp=AIP.summaryPage(gen);}catch(e){}return sp?[sp]:[];}()),fixed_sections_on:'{}',tax_rate:taxRate,subtotal:sub,tax_amount:tax,total:total,created_by:CU.id,updated_by:CU.id,updated_at:new Date().toISOString(),ai_generated:true,ai_job_id:job.id,bid_id:job.bid_id||null};
+  if(isER){try{await step(job,'Building the E-Rate proposal',85,'E-Rate job: using the E-Rate proposal with your Proposal Defaults');await ERP.forAI(propData,bid,allItems,gen);}catch(e){isER=false;gen.flags=(gen.flags||[]).concat(['E-Rate proposal setup failed ('+(e.message||e)+'). A standard proposal was created instead.']);console.warn('erate forAI',e);}}
+  if(!isER){try{if(window.ER&&ER.shapeProp)ER.shapeProp(propData,bid);}catch(e){}}
   var propId=null;
   var gcRow={company:propData.bill_to_company,contact_name:propData.bill_to_name,email:bid?bid.email||'':'',phone:bid?bid.phone||'':'',address:'',city:'',is_primary:true};
   if(!training){
    var ins=await sb.from('proposals').insert(propData).select().single();
-   if(ins.error&&/column|schema/i.test(ins.error.message||'')){delete propData.ai_generated;delete propData.ai_job_id;delete propData.bid_id;ins=await sb.from('proposals').insert(propData).select().single();}
+   if(ins.error&&/column|schema/i.test(ins.error.message||'')){delete propData.ai_generated;delete propData.ai_job_id;delete propData.bid_id;if(/erate_prop/i.test(ins.error.message||'')){delete propData.erate_prop;gen.flags=(gen.flags||[]).concat(['Run the E-Rate SQL (proposals.erate_prop) so the E-Rate proposal settings can be saved.']);}ins=await sb.from('proposals').insert(propData).select().single();}
    if(ins.error)throw ins.error;
    propId=ins.data.id;
-   if(allItems.length)await sb.from('proposal_items').insert(allItems.map(function(x){return Object.assign({proposal_id:propId},x);}));
+   if(allItems.length){var rowsI=allItems.map(function(x){return Object.assign({proposal_id:propId},x);});var ri=await sb.from('proposal_items').insert(rowsI);if(ri.error&&/erate_eligible|column|schema/i.test(ri.error.message||'')){rowsI.forEach(function(x){delete x.erate_eligible;});await sb.from('proposal_items').insert(rowsI);}}
    if(gcRow.company)await sb.from('proposal_gcs').insert(Object.assign({proposal_id:propId},gcRow));
   }
   // files into 0.0 HAND-OFF DOCS / Kickoff Meeting
@@ -14899,7 +14901,7 @@ try{if(window.VG&&VG.views&&typeof VG.views.salDash==='function'){var _sd=VG.vie
 var _fg=window.filterGC;
 if(typeof _fg==='function')window.filterGC=function(){var f=document.getElementById('gc-filter');window._gcErateView=!!(f&&f.value==='erate');try{return _fg.apply(this,arguments);}finally{window._gcErateView=false;}};
 
-var _pa=window.bdAIContext;if(typeof _pa==='function')window.bdAIContext=async function(q){var s='';try{s=await _pa(q);}catch(e){}return s+'\nE-RATE BIDS: Estimating > Bid Opportunities has two sub-tabs, GC Bids and E-Rate Bids. E-Rate Bids are E-Rate Category 2 opportunities (Form 470) from small Texas school districts. The table has the same functions as GC bids (filters, status, follow-ups, notes, assigned to, documents, proposals, Build folders, pipeline, win creates the project) plus Form 470 number, School District / Applicant, number of schools, 470 contact, Allowable Contract Date, services requested, matched keywords with a Relevance tag, and a link to the USAC record. The Form 470 number is the unique key. The daily USAC import (and the Sync now button) only brings in Texas, Original, Category 2, still-open 470s that mention our keywords, and only for districts with 15 schools or fewer (open campuses). School counts and enrollment come from the district cache (seeded from TEA / NCES, then AI web search, then a typed manual override that always wins). 470s whose count cannot be verified, and charters, single schools and libraries, wait in the Needs Review list; consortiums and Education Service Centers are skipped. Extra columns: Priority, Schools, Students, Size (Small / Medium / Large), School Count status, Est. C2 ceiling (a rough estimate from editable per-student amounts), Bid Due Date and its source. The Allowable Contract Date is only the earliest date the district may sign. E-Rate bids are kept out of the Dashboard, Sales and Pipeline numbers unless the Bids toggle is set to E-Rate or All, and E-Rate district contacts are tagged E-Rate in GC Contacts without follow-up dates. One E-Rate bid covers the whole 470; the AI proposal has sections for Cabling and WAPs, Switching routing and firewall, and Fiber, with prices PRE-DISCOUNT and eligible items separated from ineligible ones. Contact the district only through the person named on the 470.';};
+var _pa=window.bdAIContext;if(typeof _pa==='function')window.bdAIContext=async function(q){var s='';try{s=await _pa(q);}catch(e){}return s+'\nE-RATE JOBS: when Vantage AI creates a proposal for an E-Rate bid (a Form 470 job), it builds the E-Rate proposal (RFP response package): type E-Rate, cover details from the bid, all E-Rate sections ticked with the Proposal Defaults (cover letter, overview, certifications, team, references, compliance, ordering, terms), the scope and items from Services Requested, an implementation plan table, items priced from the Item Library, and new items added to the Item Library at price 0 under the right tab (Comm, AV, Switches, Access Point, Security). GC jobs get the standard proposal. E-RATE BIDS: Estimating > Bid Opportunities has two sub-tabs, GC Bids and E-Rate Bids. E-Rate Bids are E-Rate Category 2 opportunities (Form 470) from small Texas school districts. The table has the same functions as GC bids (filters, status, follow-ups, notes, assigned to, documents, proposals, Build folders, pipeline, win creates the project) plus Form 470 number, School District / Applicant, number of schools, 470 contact, Allowable Contract Date, services requested, matched keywords with a Relevance tag, and a link to the USAC record. The Form 470 number is the unique key. The daily USAC import (and the Sync now button) only brings in Texas, Original, Category 2, still-open 470s that mention our keywords, and only for districts with 15 schools or fewer (open campuses). School counts and enrollment come from the district cache (seeded from TEA / NCES, then AI web search, then a typed manual override that always wins). 470s whose count cannot be verified, and charters, single schools and libraries, wait in the Needs Review list; consortiums and Education Service Centers are skipped. Extra columns: Priority, Schools, Students, Size (Small / Medium / Large), School Count status, Est. C2 ceiling (a rough estimate from editable per-student amounts), Bid Due Date and its source. The Allowable Contract Date is only the earliest date the district may sign. E-Rate bids are kept out of the Dashboard, Sales and Pipeline numbers unless the Bids toggle is set to E-Rate or All, and E-Rate district contacts are tagged E-Rate in GC Contacts without follow-up dates. One E-Rate bid covers the whole 470; the AI proposal has sections for Cabling and WAPs, Switching routing and firewall, and Fiber, with prices PRE-DISCOUNT and eligible items separated from ineligible ones. Contact the district only through the person named on the 470.';};
 })();
 </script>
 <script id="vg-customers">
@@ -15319,6 +15321,41 @@ ERP.applyDefaults=function(auto){var P=ERP.P;P.type='erate';['letter','sow','abo
  ERP.fillTP(true);
  var sc=document.getElementById('ped-scope');if(sc&&typeof DEFAULT_SCOPE!=='undefined'&&sc.value===DEFAULT_SCOPE)sc.value='';
  ERP.paintBox();};
+
+ERP.isER=function(bid,proj){if(bid&&bid.bid_type==='erate')return true;if(bid&&bid.erate_470)return true;var t=[bid&&bid.project,bid&&bid.services,bid&&bid.matched_keywords,proj&&proj.name].filter(Boolean).join(' ');return /form\s*470|e-?rate|usac/i.test(t);};
+ERP.guessCat=function(n){n=String(n||'');if(/switch/i.test(n))return 'Switches';if(/access point|wireless|\bwap\b|\bap\b|wi-?fi|antenna/i.test(n))return 'Access Point';if(/camera|badge|access control|card reader|intercom|alarm|security/i.test(n))return 'Security';if(/display|projector|\bav\b|audio|speaker|video|tv\b|monitor/i.test(n))return 'AV';return 'Comm';};
+ERP.forAI=async function(pd,bid,allItems,gen){
+ await ER.loadS();ERP.D=ERP.loadD();var D=ERP.D,keep=ERP.P,flags=gen.flags=gen.flags||[];
+ var P={type:'erate',bid_id:bid?bid.id:null,on:{},text:{},meta:{},refs:[],team:JSON.parse(JSON.stringify(D.team)),impl:JSON.parse(JSON.stringify(D.impl||[])),implMode:'table',_open:{}};
+ ['letter','sow','about','team','refs','impl','compl','agree','terms','split'].forEach(function(k){P.on[k]=true;});
+ (D.refs||[]).forEach(function(r){if(r&&(r.pr||r.cl))P.refs.push(Object.assign({},r,{inc:true}));});
+ var m=P.meta;if(bid){m.district=bid.applicant||bid.gc||'';m.f470=bid.erate_470||'';m.contact=bid.poc||'';m.address=ERP.bidAddr(bid)||'';
+  try{var rw=(bid.usac_raw&&(bid.usac_raw.rows||bid.usac_raw))||null,r0=Array.isArray(rw)?rw[0]:rw;if(r0&&typeof r0==='object'){var kf=Object.keys(r0).find(function(k){return /funding_?year|(^|_)fy(_|$)/i.test(k)&&r0[k];});if(kf)m.fy='Funding Year '+String(r0[kf]).trim();var kd=Object.keys(r0).find(function(k){return /disc/i.test(k)&&/^\d+(\.\d+)?$/.test(String(r0[k]).trim());});if(kd)m.disc=String(r0[kd]).trim();}}catch(e){}}
+ if(!m.district)flags.push('E-Rate proposal: the district name was not found. Fill it in the Proposal Type box.');
+ if(!m.fy)flags.push('E-Rate proposal: type the Funding Year in the Proposal Type box (it prints on the cover).');
+ if(!m.disc)flags.push('E-Rate proposal: enter the USAC discount % to show the District and USAC split.');
+ ERP.P=P;
+ var flat=[];(gen.sections||[]).forEach(function(s){(s.items||[]).forEach(function(it){flat.push(it);});});
+ var ex={sow:'',impl:[],items:[]};
+ try{var sys='You help finish an E-Rate (USAC) proposal for a cabling and network contractor. Use ONLY the Form 470 text and the item list. Reply with ONLY JSON: {"sow":"short scope type, max 9 words, for example Category 2 Equipment, Cabling, and Installation","impl":[{"ph":"1. Planning\\nWeeks 1-2","ac":"2-3 short sentences for THIS project"}],"items":[{"i":0,"cat":"one of Comm, AV, Switches, Access Point, Security","el":true or false (E-Rate eligible)}]}. impl has 4 to 6 phases: Planning, Procurement, Installation, Testing and handover, Invoicing. Cat: Switches for network switches, Access Point for wireless access points, Security for cameras and access control, AV for displays and audio video, Comm for cabling, jacks, racks, patch panels, labor and anything else. el false only for items E-Rate does not fund (for example software subscriptions not tied to equipment, training, general maintenance, or non-educational items).';
+  var lst=flat.map(function(it,i){return i+': '+it.product+' | '+(it.description||'');}).join('\n');
+  var j=await aiJson(sys,ER.desc(bid||{})+'\n\nITEMS:\n'+lst,3000);if(j){ex.sow=String(j.sow||'').trim();if(Array.isArray(j.impl))ex.impl=j.impl.filter(function(x){return x&&(x.ph||x.ac);});if(Array.isArray(j.items))ex.items=j.items;}}catch(e){flags.push('E-Rate extras (plan, categories) could not be written by the AI: '+(e.message||e));}
+ if(ex.impl.length)P.impl=ex.impl.map(function(x){return {ph:String(x.ph||''),ac:String(x.ac||'')};});
+ pd.project_sow=ex.sow||'Category 2 Equipment, Cabling, and Installation';
+ pd.custom_pages='[]';pd.bill_to_company=m.district||pd.bill_to_company;pd.bill_to_address=m.address||pd.bill_to_address||'';
+ var sc=String(pd.scope_of_work||'').trim();if(typeof DEFAULT_SCOPE!=='undefined'&&sc===String(DEFAULT_SCOPE).trim())sc='';
+ pd.scope_of_work=sc;if(sc)P.text.scopeHtml=ERP.h(sc);
+ pd.general_terms=sub(D.text.terms);pd.payment_expectations=sub(D.text.payment);
+ // items: eligibility, tax exempt, library
+ var meta={};ex.items.forEach(function(x){if(x&&x.i!=null)meta[x.i]=x;});
+ var ids=0;flat.forEach(function(it,i){var row=allItems[i];if(!row)return;row.taxable=false;var mx=meta[i];if(mx&&mx.el===false)row.erate_eligible=false;it._cat=(mx&&/^(Comm|AV|Switches|Access Point|Security)$/.test(mx.cat||''))?mx.cat:ERP.guessCat(it.product);});
+ var sub0=0;allItems.forEach(function(r){sub0+=r.amount||0;});pd.subtotal=Math.round(sub0*100)/100;pd.tax_amount=0;pd.total=pd.subtotal;
+ try{var lr=await sb.from('item_library').select('name');var have={};(lr.data||[]).forEach(function(x){have[String(x.name||'').trim().toLowerCase()]=1;});var made=[];
+  for(var i=0;i<flat.length;i++){var it=flat[i],nm=String(it.product||'').trim();if(!nm||it.price_source==='library'||have[nm.toLowerCase()])continue;have[nm.toLowerCase()]=1;
+   var o={name:nm,description:it.description||'',rate:0,qty:1,cost:0,vendor:'',category:it._cat};var q=await sb.from('item_library').insert(o);if(q.error&&/column|schema/i.test(q.error.message||'')){delete o.category;q=await sb.from('item_library').insert(o);}if(!q.error)made.push(nm+' ('+it._cat+')');}
+  if(made.length)flags.push('New items added to the Item Library with price 0 (enter the prices): '+made.join('; '));}catch(e){}
+ pd.erate_prop=ERP.dump();ERP.P=keep;
+};
 ERP.fillTP=function(first){var t=document.getElementById('ped-terms'),p=document.getElementById('ped-payment');
  if(t&&(t.value.trim()===''||t.value===ERP._lt||(first&&typeof DEFAULT_TERMS!=='undefined'&&t.value===DEFAULT_TERMS))){t.value=sub(ERP.D.text.terms);ERP._lt=t.value;}
  if(p&&(p.value.trim()===''||p.value===ERP._lp||(first&&typeof DEFAULT_PAYMENT!=='undefined'&&p.value===DEFAULT_PAYMENT))){p.value=sub(ERP.D.text.payment);ERP._lp=p.value;}};
