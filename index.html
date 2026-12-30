@@ -8906,7 +8906,7 @@ async function bdAIContext(q){
   }catch(e){return '';}
 }
 
-var APP_VERSION='2.44.0',APP_BUILD_DATE='Dec 29, 2026';
+var APP_VERSION='2.44.1',APP_BUILD_DATE='Dec 29, 2026';
 (function(){function s(){var e=document.getElementById('sb-ver');if(e)e.textContent='Vantage v'+APP_VERSION+' · '+APP_BUILD_DATE;}s();document.addEventListener('DOMContentLoaded',s);})();
 
 </script>
@@ -15239,6 +15239,8 @@ ERP.tog=function(w,k,c){O(w).on=O(w).on||{};O(w).on[k]=!!c;};
 ERP.add=function(w,list,tpl){O(w)[list]=O(w)[list]||[];O(w)[list].push(JSON.parse(tpl));ERP.re(w);};
 ERP.del=function(w,list,i){O(w)[list].splice(i,1);ERP.re(w);};
 ERP.re=function(w){if(w==='d')ERP.paintD();else ERP.paintBox();};
+ERP.dirtyD=function(){ERP._dirty=true;clearTimeout(ERP._dt);ERP._dt=setTimeout(function(){ERP.saveD(true);},1500);};
+(function(){var s0=ERP.set,h0=ERP.setHtml,a0=ERP.add,d0=ERP.del;ERP.set=function(w){s0.apply(this,arguments);if(w==='d')ERP.dirtyD();};ERP.setHtml=function(w){h0.apply(this,arguments);if(w==='d')ERP.dirtyD();};ERP.add=function(w){a0.apply(this,arguments);if(w==='d')ERP.dirtyD();};ERP.del=function(w){d0.apply(this,arguments);if(w==='d')ERP.dirtyD();};})();
 ERP.reset=function(k){delete ERP.P.text[k];ERP.paintBox();};
 var inp=function(w,list,i,k,v,ph,wd,ty){return '<input '+(ty?'type="'+ty+'" ':'')+'value="'+X(v)+'" placeholder="'+X(ph||'')+'" oninput="ERP.set(\''+w+'\',\''+list+'\','+i+',\''+k+'\',this.value)" style="width:'+(wd||'100%')+';padding:5px 7px;border:1px solid #d6dce8;border-radius:6px;font-size:12px;box-sizing:border-box">';};
 var tbl=function(w,list,cols,rows,tpl,addLab,chk){
@@ -15288,7 +15290,7 @@ ERP.paintD=function(){var h=document.getElementById('erp-dpanel');if(!h)return;v
  h.innerHTML='<div style="font-size:12px;color:#667;margin-bottom:10px">Filled once. New proposals start from these. You can still change anything inside one proposal. Texts can use {{district}}, {{f470}}, {{company}}, {{signer}}, {{title}}, {{phone}}, {{email}}, {{spin}}, {{fccrn}}, {{validity}}, {{contact}}, {{address}}, {{date}}. SPIN, FCC Registration Number and the FRN screenshot are in E-Rate Settings.</div>'
   +'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:0 20px">'+f('name','Company name')+f('addr','Address')+f('phone','Phone')+f('email','Email')+f('web','Website')+f('signer','Signer name')+f('title','Signer title')+f('validity','Offer valid (days)','90px')+'</div>'+grp
   +'<div style="margin-top:8px"><button onclick="ERP.saveD()" style="padding:7px 16px;border-radius:8px;border:1px solid #1B5E9B;background:#1B5E9B;color:#fff;font-weight:700;cursor:pointer">Save defaults</button> <span style="font-size:11px;color:#889">Legal wording is a general template. Have an attorney review it.</span></div>';};
-ERP.saveD=async function(){var o={id:1,prop_defaults:JSON.stringify(ERP.D),updated_at:new Date().toISOString()};var u=await sb.from('erate_settings').upsert(o,{onConflict:'id'});if(u.error){alert('Could not save: '+u.error.message+(/column|does not exist/i.test(u.error.message)?'\nRun the v2.43 block of SQL_erate.sql first.':''));return;}ER.S.prop_defaults=o.prop_defaults;alert('Saved.');};
+ERP.saveD=async function(quiet){var o={id:1,prop_defaults:JSON.stringify(ERP.D),updated_at:new Date().toISOString()};var u=await sb.from('erate_settings').upsert(o,{onConflict:'id'});if(u.error){if(quiet)return;alert('Could not save: '+u.error.message+(/column|does not exist/i.test(u.error.message)?'\nRun the v2.43 block of SQL_erate.sql first.':''));return;}ER.S.prop_defaults=o.prop_defaults;ERP._dirty=false;if(!quiet)alert('Saved.');};
 // ---- E-Rate Settings: FCC RN + FRN screenshot next to the SPIN ----
 ERP.frnFile=function(el){var f=el.files&&el.files[0];if(!f)return;if(f.size>2500000){alert('Image is larger than 2.5 MB. Use a smaller screenshot.');return;}var r=new FileReader();r.onload=function(){ER.S.frn_image=r.result;var i=document.getElementById('er-frn-img');if(i){i.src=r.result;i.style.display='block';}};r.readAsDataURL(f);};
 ERP.frnClear=function(){ER.S.frn_image=null;var i=document.getElementById('er-frn-img');if(i)i.style.display='none';};
@@ -15376,7 +15378,7 @@ var sh=function(t){return '<p style="'+BS+'font-size:18px;font-weight:700;color:
 ERP.forPrint=async function(prop,items,hdr0,ftr0){var N={cover470:'',addr:'',start:'',mid:'',split:'',hideScope:false,agree:false,full:false,pages:[],terms:'',last:'',hdr:'',ftr:''};var P=null;try{P=JSON.parse(prop.erate_prop||'null');}catch(e){}if(!P)return N;
  P.on=P.on||{};P.text=P.text||{};P.meta=P.meta||{};
  if(P.type!=='erate'&&!Object.keys(P.on).some(function(k){return P.on[k];}))return N;
- await ER.loadS();ERP.D=ERP.loadD();var keep=ERP.P;ERP.P=P;var D=ERP.D,c=D.co,m=P.meta,S=ER.S||{},on=function(k){return P.on[k]===true;},part=function(k){return P.on[k]!==false;},txt=function(k){return P.text[k]!=null?P.text[k]:D.text[k];};
+ await ER.loadS();ERP.D=(ERP._dirty&&ERP.D)?ERP.D:ERP.loadD();var keep=ERP.P;ERP.P=P;var D=ERP.D,c=D.co,m=P.meta,S=ER.S||{},on=function(k){return P.on[k]===true;},part=function(k){return P.on[k]!==false;},txt=function(k){return P.text[k]!=null?P.text[k]:D.text[k];};
  var er=P.type==='erate';
  var hdr='<div style="display:flex;justify-content:space-between;align-items:flex-end;font-size:13px;font-weight:700;color:#111;padding-bottom:5px;border-bottom:2.5px solid #1F5C99;margin-bottom:20px"><span>'+X(m.district||'')+'</span><span>'+(m.f470?'FCC Form 470 Number '+X(m.f470):'')+'</span></div>';
  var yr=new Date().getFullYear();ftr='<div style="margin-top:16px;padding-top:7px;border-top:1px solid #ddd;font-family:Arial,Helvetica,sans-serif;font-size:9.5px;color:#444;display:flex;justify-content:space-between;align-items:center"><span style="flex:1">&copy; '+yr+' '+X(c.name)+'</span><span style="flex:0 0 auto;text-align:center">'+(S.spin?'SPIN '+X(S.spin):'')+(S.spin&&m.f470?' &nbsp;|&nbsp; ':'')+(m.f470?'Form 470 No. '+X(m.f470):'')+'</span><span style="flex:1;text-align:right">'+(er?'Page <span class="erp-pn"></span>':'')+'</span></div>';
@@ -15396,14 +15398,14 @@ ERP.forPrint=async function(prop,items,hdr0,ftr0){var N={cover470:'',addr:'',sta
  if(on('sow')){var sx='';
   if(part('scope')){var sc=String(prop.scope_of_work||'').trim();if(typeof DEFAULT_SCOPE!=='undefined'&&sc===String(DEFAULT_SCOPE).trim())sc='';if(sc)sx+=rteHtml(sc,prop);
    var its=(items||[]).filter(function(i){return (i.product_service||i.description);});
-   if(its.length){var hm=its.some(function(i){return i.erate_mfr;}),hp=its.some(function(i){return i.erate_part;});
+   if(its.length){sx+=sh('Equipment and Materials');var hm=its.some(function(i){return i.erate_mfr;}),hp=its.some(function(i){return i.erate_part;});
     var head=[],w=[];if(hm){head.push('Manufacturer');w.push('18%');}head.push('Item description');w.push(hp?(hm?'42%':'54%'):(hm?'64%':'82%'));if(hp){head.push('Part number');w.push('22%');}head.push('Qty');w.push('10%');
     sx+=tb(head,its.map(function(i){var r=[];if(hm)r.push(X(i.erate_mfr||''));r.push('<b>'+X(i.product_service||'')+'</b>'+(i.description?'<br>'+X(String(i.description).replace(/<[^>]+>/g,' ')):''));if(hp)r.push(X(i.erate_part||''));r.push(X(i.qty));return r;}),w);}
    N.hideScope=true;}
   sx+=blk('addons');
   if(sx)pg.sow=page(num('Scope of Work'),sx);}
  if(on('about')){var ab='';ab+=blk('overview');if(part('experience')&&has(txt('experience')))ab+=sh('Experience')+blk('experience');
-  if(part('certs')){var cr=D.certs.filter(function(x){return x.n;});if(cr.length)ab+=sh('Credentials and Certifications')+tb(['Certification','Issued by','Details'],cr.map(function(x){return ['<b>'+X(x.n)+'</b>',X(x.i),X(x.d)];}),['36%','24%','40%']);}
+  if(part('certs')){var cr=D.certs.filter(function(x){return x.n||x.i||x.d;});if(cr.length)ab+=sh('Credentials and Certifications')+tb(['Certification','Issued by','Details'],cr.map(function(x){return ['<b>'+X(x.n||x.i)+'</b>',X(x.i),X(x.d)];}),['36%','24%','40%']);}
   if(part('insurance')&&has(txt('insurance')))ab+=sh('Insurance')+blk('insurance');if(part('mwsbe')&&has(txt('mwsbe')))ab+=sh('Diversity status')+blk('mwsbe');pg.about=page(num('NetFiber Overview'),ab);}
  if(on('team')){var tm=(P.team||[]).filter(function(x){return x.r||x.n;});if(tm.length)pg.team=page(num('Team Resources'),tb(['Role','Name','Phone','Email','Certs / notes'],tm.map(function(x){return [X(x.r),'<b>'+X(x.n)+'</b>',X(x.p),X(x.e),X(x.d)];}),['15%','18%','14%','30%','23%']));}
  if(on('refs')){var rf=(P.refs||[]).filter(function(x){return x.inc!==false&&(x.pr||x.cl);});if(rf.length)pg.refs=page(num('Project References'),tb(['Project','Client','Contact','Phone / Email','Work performed'],rf.map(function(x){return ['<b>'+X(x.pr)+'</b>',X(x.cl),X(x.cn),X(x.cp)+(x.ce?'<br>'+X(x.ce):''),X(x.d)];}),['19%','16%','13%','22%','30%']));}
