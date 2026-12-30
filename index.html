@@ -8907,7 +8907,7 @@ async function bdAIContext(q){
   }catch(e){return '';}
 }
 
-var APP_VERSION='2.45.2',APP_BUILD_DATE='Dec 29, 2026';
+var APP_VERSION='2.45.3',APP_BUILD_DATE='Dec 29, 2026';
 (function(){function s(){var e=document.getElementById('sb-ver');if(e)e.textContent='Vantage v'+APP_VERSION+' · '+APP_BUILD_DATE;}s();document.addEventListener('DOMContentLoaded',s);})();
 
 </script>
@@ -9762,6 +9762,8 @@ async function generateProposal(job,bid,proj,req,sheets,totals,lessons){
  var gcn=bid?bid.gc:'';
  var isE=false;try{isE=!!(window.ERP&&ERP.isER&&ERP.isER(bid,proj));}catch(e){}
  var prompt='Create a proposal for NetFiber. Copy the WRITING STYLE, section layout, wording of scope/exclusions/notes and the way items are named and described from the EXAMPLE proposals NetFiber wrote earlier. Quantities MUST come from the drawing counts and requirements below (never invent quantities; if the SOW names a quantity and the drawings disagree, use the drawing count and add a flag). Prices: use the ITEM LIBRARY rates when an item matches; otherwise use the rate from a similar line in the examples; if no price exists set rate 0 and price_source "none". Separate sections for Data, AV and Security only when that scope exists. Only include work NetFiber is responsible for.'+(AIP.tradeLine?AIP.tradeLine():'')+' ALSO write a one-page PROJECT SUMMARY AND SOW for the client (field summary_page) in the style of this example: title "Scope of Work: Network Cabling - New Installation & Relocation (Cat6)"; overview = 3 to 5 sentences (what the project includes with the real quantities, who the work is coordinated with, the drawings and codes/standards it follows); services = 6 to 10 items, each a short label (for example "Site Assessment & Planning", "New Cable Installation (18 Drops)", "Cable Relocation (12 Drops)", "Termination", "Labeling", "Testing & Certification", "Cleanup") and one or two sentences starting with "Furnish and install", "Verify", "Terminate" and so on; exclusions = the things NOT included. Use only real numbers from the drawing counts and requirements, and only NetFiber scope.\n\nPROJECT: '+(bid?bid.project:proj.name)+' | GC/client: '+gcn+' | city: '+(bid?bid.city:'')+' | '+(isE?'SCOPE: E-RATE CATEGORY 2 FORM 470. Include EVERY product and service the 470 and the RFP ask for, not only cabling: firewall and its license, core and access switches and their licenses or subscriptions, network modules, SFP and SFP28 transceivers, license renewals for existing switches, wireless access points and their licenses, racks, patch panels, patch cables, cable managers, fiber patch cables, cabling, and installation and configuration labor. Never drop switches, firewalls, SFPs or licenses and never leave them only in the scope text, notes or exclusions: each one is its own line item with the quantity stated in the RFP (quantity 1 and a note only when the RFP gives none)':'SOW FIELD FROM THE BID (the estimator decided this; include ONLY these scopes - Comm = data/communications cabling, AV, Security; if empty decide from the documents): "'+(bid?bid.scope||'':'')+'"')+' | bid notes: '+(bid?bid.notes||'':'')+(AIP.specPrompt?AIP.specPrompt():'')+AIP.gcBlock()+'\n\nREQUIREMENTS FROM THE SPECS:\n'+JSON.stringify({data:req.data,av:req.av,security:req.security,exclusions:req.exclusions}).slice(0,22000)+'\n\nDRAWING TOTALS (symbols): '+JSON.stringify(totals)+'\nCABLES TO PRICE (use the cable category the SPECIFICATION SUMMARY requires, Cat6 only when no spec says otherwise; drops; a VOICE/DATA outlet = 2 cables, VOICE = 1, DATA = 1 - use THESE numbers for cable drop quantities, not the symbol count): '+JSON.stringify(AIP.cableTotals?AIP.cableTotals(sheets):{})+'\nPER SHEET: '+JSON.stringify(sheets.map(function(s){return {sheet:s.sheet_number||s.file+' p'+s.page,title:s.title,counts:s.counts,cables:s.cables,mounts:s.mounts,method:s.method,flags:s.flags};})).slice(0,9000)+(lessons?'\n\nLESSONS FROM PAST CORRECTIONS (must follow):\n'+lessons:'')+'\n\nITEM LIBRARY:\n'+lib+'\n\n'+st.text+'\n\nReturn ONLY JSON: {"project_sow":"short SOW label e.g. DATA / AV / SECURITY","scope_of_work":"bullet lines starting with the bullet character, one per line","exclusions":"bullet lines","notes":"lines","sections":[{"header":"DATA CABLING","items":[{"product":"","description":"","qty":0,"rate":0,"cost":0,"taxable":true,"price_source":"library|history|none","basis":"where the qty came from"}]}],"summary_page":{"title":"Scope of Work: ...","overview":"","services":[{"label":"","text":""}],"exclusions":[""]},"flags":["anything the reviewer must check"],"confidence":0}';
+ if(isE)prompt=prompt.replace(/\nReturn ONLY JSON:/,'\nE-RATE LENGTH LIMITS (the whole answer must stay short or it is cut off): leave "summary_page" as {} ; item description max 15 words; basis max 6 words; scope_of_work max 10 bullets of max 25 words each; exclusions max 8 short bullets; notes max 6 short lines. Return ONLY JSON:');
+ AIP._isE=isE;
  var p=await (AIP.genCall?AIP.genCall(prompt):aiJson(P.SYS_TRADE,prompt,8000));
  if(AIP.specFix)AIP.specFix(p);
  var lib2=window._aipLib||[],flags=(p.flags||[]).slice(),n=0;
@@ -12836,7 +12838,7 @@ AIP.genCall=async function(prompt){
   if(i<tries.length-1){msg('The AI server timed out or answered badly ('+String(last&&last.message||last).slice(0,80)+') - retrying with a shorter request ('+(i+1)+' of '+(tries.length-1)+')');await sleep(6000);}
  }
  if(!p)throw last||new Error('AI returned no proposal');
- if(p._lean){
+ if(p._lean&&!AIP._isE){
   msg('Writing the project summary page');
   try{
    var facts={project:(AIP._curJob&&AIP._curJob.project_name)||'',scope:p.scope_of_work||'',exclusions:p.exclusions||'',items:((p.sections||[]).reduce(function(a,s){return a.concat((s.items||[]).map(function(it){return {section:s.header,product:it.product,qty:it.qty};}));},[])).slice(0,40),spec:AIP.specCats?AIP.specCats():[]};
@@ -12845,6 +12847,7 @@ AIP.genCall=async function(prompt){
   }catch(e){console.warn('summary page',e);}
   p.flags=(p.flags||[]).concat(['The AI server timed out while writing the proposal, so it was written from a shortened request. Please check that every requirement and the library prices were applied.']);
  }
+ else if(p._lean)p.flags=(p.flags||[]).concat(['The AI answered from a shortened request. Check that every requirement and the library prices were applied.']);
  return p;
 };
 var rj=AIP.runJob;
