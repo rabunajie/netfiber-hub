@@ -8907,7 +8907,7 @@ async function bdAIContext(q){
   }catch(e){return '';}
 }
 
-var APP_VERSION='2.45.0',APP_BUILD_DATE='Dec 29, 2026';
+var APP_VERSION='2.45.1',APP_BUILD_DATE='Dec 29, 2026';
 (function(){function s(){var e=document.getElementById('sb-ver');if(e)e.textContent='Vantage v'+APP_VERSION+' · '+APP_BUILD_DATE;}s();document.addEventListener('DOMContentLoaded',s);})();
 
 </script>
@@ -14740,10 +14740,10 @@ ER.shapeProp=function(pd,bid){
 var _tof=AIP&&AIP.tradeOf;if(_tof)AIP.tradeOf=function(){if(ER._noTrade)return null;return _tof.apply(this,arguments);};
 if(window.AIP&&AIP.runJob){var _rj=AIP.runJob;AIP.runJob=async function(job){
  var b=null;try{await ER.loadS();if(job&&job.bid_id)b=(await sb.from('bids').select('*').eq('id',job.bid_id).maybeSingle()).data;}catch(e){}
- var er=!!(b&&b.bid_type==='erate');ER._noTrade=er;ER._deadline=null;
+ var er=!!((b&&b.bid_type==='erate')||(window.ERP&&ERP.isER&&ERP.isER(b,{name:job&&job.project_name})));ER._noTrade=er;ER._deadline=null;
  var r;try{r=await _rj.apply(this,arguments);}finally{ER._noTrade=false;}
  // an earlier bid deadline found in the RFP replaces the default due date (flagged by its source)
- try{if(er&&ER._deadline&&(!b.due_date||ER._deadline<b.due_date)&&(!b.due_source||/^Allowable|default/i.test(b.due_source))){
+ try{if(er&&b&&ER._deadline&&(!b.due_date||ER._deadline<b.due_date)&&(!b.due_source||/^Allowable|default/i.test(b.due_source))){
    await sb.from('bids').update({due_date:ER._deadline,due_source:'RFP / attachments (earlier than the Allowable Contract Date)',updated_at:new Date().toISOString()}).eq('id',b.id);}}catch(e){console.warn('erate deadline',e);}
  return r;};}
 
