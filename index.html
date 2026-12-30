@@ -6320,6 +6320,7 @@ async function printEstimate(id){
   var fnSow     = cleanPart(prop.project_sow||'');
   var fnLoc     = fnCity && fnState ? fnCity+'-'+fnState : fnCity||fnState;
   var fileName  = 'NetFiber_'+fnProject+(fnLoc?'_'+fnLoc:'')+(fnSow?'_'+fnSow:'');
+  if(ERX.full&&ERX.f470)fileName='NetFiber Response FCC Form 470 Number '+cleanPart(ERX.f470);
   var origTitle = document.title;
   // Set title to filename so PDF saves with correct name
   // @page CSS suppresses it from showing in the printed header
@@ -8906,7 +8907,7 @@ async function bdAIContext(q){
   }catch(e){return '';}
 }
 
-var APP_VERSION='2.44.3',APP_BUILD_DATE='Dec 29, 2026';
+var APP_VERSION='2.44.4',APP_BUILD_DATE='Dec 29, 2026';
 (function(){function s(){var e=document.getElementById('sb-ver');if(e)e.textContent='Vantage v'+APP_VERSION+' · '+APP_BUILD_DATE;}s();document.addEventListener('DOMContentLoaded',s);})();
 
 </script>
@@ -15388,7 +15389,7 @@ ERP.forPrint=async function(prop,items,hdr0,ftr0){var N={cover470:'',addr:'',sta
  var n=0;var page=function(title,inner){return '<div data-pgbox="1" style="page-break-before:always;position:relative;min-height:9.5in;box-sizing:border-box;print-color-adjust:exact;-webkit-print-color-adjust:exact">'+hdr+(title?'<div style="font-size:26px;font-weight:700;color:#1F5C99;margin-bottom:16px;font-family:Arial,Helvetica,sans-serif">'+X(title)+'</div>':'')+'<div data-pg="rich" class="erp-l" style="font-family:Arial,Helvetica,sans-serif;font-size:14px;color:#222;line-height:1.5">'+inner+'</div><div style="position:absolute;bottom:0;left:0;right:0">'+ftr+'</div></div>';};
  if(er||m.f470){var fyl=m.fy?(/^e-?rate/i.test(m.fy)?m.fy:'E-Rate '+m.fy):'';N.cover470='<div style="text-align:center;margin:-34px 0 34px;font-family:Arial,Helvetica,sans-serif"><div style="width:70px;height:3px;background:#1F5C99;margin:0 auto 14px;print-color-adjust:exact;-webkit-print-color-adjust:exact"></div><div style="font-size:21px;font-weight:700;color:#1F5C99;letter-spacing:.2px">FCC Form 470 Number '+X(m.f470||'')+'</div>'+(fyl?'<div style="font-size:16px;color:#333;margin-top:6px">'+X(fyl)+'</div>':'')+'</div>';}
  N.addr=X(String(m.address||prop.bill_to_address||'').replace(/\s*\n+\s*/g,', ').trim());
- if(er){N.agree=true;N.full=true;N.hdr=hdr;N.ftr=ftr;}
+ N.f470=m.f470||'';if(er){N.agree=true;N.full=true;N.hdr=hdr;N.ftr=ftr;}
  var num=function(t){n++;return n+'. '+t;};
  var has=function(h){return !!String(h==null?'':h).replace(/<[^>]*>|&nbsp;|\s/g,'');};
  var blk=function(k){return (part(k)&&has(txt(k)))?rteHtml(txt(k),prop)+'<p style="margin:0;height:8px"></p>':'';};
