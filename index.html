@@ -6228,7 +6228,7 @@ async function printEstimate(id){
     // Each section: table header + section name row + items + section totals
     // Wrap section in avoid-break div so header + items + totals stay together as much as possible
     var needsLeadingBreak=secOrder.indexOf(sid2)>0;
-    sectionsHtml+='<div style="'+(needsLeadingBreak?'page-break-before:always;position:relative;min-height:9.5in;box-sizing:border-box;':'')+'">'+(needsLeadingBreak?miniHeader:'');
+    sectionsHtml+='<div'+(ERX.full?' data-estsec="1"':'')+' style="'+(needsLeadingBreak?'page-break-before:always;position:relative;min-height:9.5in;box-sizing:border-box;':'')+'">'+(needsLeadingBreak?miniHeader:'');
     sectionsHtml+='<table class="print-table" style="margin-bottom:0"><thead>'+thRow+'</thead>';
     var hd0=sg.header;if(ERX.full&&hasMultiple){var lt0=String.fromCharCode(65+secOrder.indexOf(sid2));hd0=/^(section\s+)?[A-Z]\s*[.):\-\u2013]/i.test(String(hd0||'').trim())?hd0:lt0+'. '+(hd0||'Section '+lt0);}
     if(hd0) sectionsHtml+='<tbody><tr style="page-break-inside:avoid"><td colspan="6" style="padding:8px 10px;font-weight:700;color:#1B5E9B;font-size:12px;background:#EEF4FB;border-bottom:1px solid #d0dcea;print-color-adjust:exact;-webkit-print-color-adjust:exact">'+hd0+'</td></tr>'+secRows+'</tbody>';
@@ -6242,7 +6242,7 @@ async function printEstimate(id){
       +'<div class="print-total-row"><span>Sales tax ('+taxRate2+'%)</span><span>'+fmt2$(secTax)+'</span></div>'
       +'<div class="print-total-row bold"><span>Total</span><span>'+fmt2$(secTotal)+'</span></div>'
       +'</div></div>'
-      +(needsLeadingBreak?'<div style="position:absolute;bottom:0;left:0;right:0">'+miniFooter+'</div>':'')
+      +(needsLeadingBreak?'<div data-estft="1" style="position:absolute;bottom:0;left:0;right:0">'+miniFooter+'</div>':'')
       +'</div>';  // close section wrapper
     // Any pages the user placed "after Section N" for this exact section
     sectionsHtml+=allCustomPages.filter(function(p){return p.anchor==='after:'+sid2;}).map(renderCustomPageHtml).join('');
@@ -6349,7 +6349,11 @@ async function printEstimate(id){
   document.title = fileName;
 
   try{await nfPaginate(pa);}catch(e){console.warn('paginate',e);}
+  var _ps={position:pa.style.position,left:pa.style.left,top:pa.style.top,width:pa.style.width};
+  if(ERX.full){pa.style.position='absolute';pa.style.left='-10000px';pa.style.top='0';pa.style.width='7in';}
+  try{if(ERX.full&&window.ERP&&ERP.estPages)ERP.estPages(pa,miniFooter);}catch(e){console.warn('est pages',e);}
   try{if(ERX.full&&window.ERP&&ERP.numberPages)ERP.numberPages(pa);}catch(e){}
+  if(ERX.full){pa.style.position=_ps.position;pa.style.left=_ps.left;pa.style.top=_ps.top;pa.style.width=_ps.width;}
   await nfWaitImages(pa);
   window.print();
   setTimeout(function(){
@@ -8929,7 +8933,7 @@ async function bdAIContext(q){
   }catch(e){return '';}
 }
 
-var APP_VERSION='2.46.1',APP_BUILD_DATE='Dec 29, 2026';
+var APP_VERSION='2.46.2',APP_BUILD_DATE='Dec 29, 2026';
 (function(){function s(){var e=document.getElementById('sb-ver');if(e)e.textContent='Vantage v'+APP_VERSION+' · '+APP_BUILD_DATE;}s();document.addEventListener('DOMContentLoaded',s);})();
 
 </script>
@@ -15266,6 +15270,29 @@ ERP.toggleOpen=function(k){ERP.P._open=ERP.P._open||{};ERP.P._open[k]=!ERP.P._op
 ERP.openAll=function(v){ERP.P._open={};if(v)ERP.GROUPS.forEach(function(g){ERP.P._open[g.k]=true;});ERP.paintBox();};
 ERP.anchorOpts=function(a){var L=[['letter','Cover letter'],['estimate','the Estimate'],['sow','Scope of Work'],['about','NetFiber Overview'],['team','Team Resources'],['refs','Project References'],['impl','Implementation Plan'],['compl','E-Rate Compliance and Certifications'],['agree','Ordering and Assistance'],['terms','Terms and Conditions (before the last page)']];return L.map(function(x){return '<option value="er:'+x[0]+'"'+(a==='er:'+x[0]?' selected':'')+'>After '+x[1]+'</option>';}).join('');};
 ERP.numberPages=function(pa){var d=pa.querySelector('.print-doc');if(!d)return;var p=0,PH=9.5*96;[].slice.call(d.children).forEach(function(k){if(k.classList.contains('print-cover')){p++;return;}var np=k.hasAttribute('data-pgbox')?1:Math.max(1,Math.ceil(k.scrollHeight/PH-0.03));var kt=k.getBoundingClientRect().top,pgb=k.hasAttribute('data-pgbox');[].slice.call(k.querySelectorAll('.erp-pn')).forEach(function(e){e.textContent=pgb?p+1:p+Math.max(1,Math.min(np,Math.ceil((e.getBoundingClientRect().bottom-kt)/PH-0.03)));});p+=np;});};
+ERP.estPages=function(pa,ftrHtml){var d=pa.querySelector('.print-doc');if(!d)return;var PH=9.5*96;
+ var secs=[].slice.call(d.querySelectorAll('[data-estsec]'));if(!secs.length)return;
+ var probe=document.createElement('div');probe.style.cssText='position:absolute;left:0;right:0;top:0;visibility:hidden';probe.innerHTML=ftrHtml;secs[0].appendChild(probe);var FH=Math.ceil(probe.offsetHeight)+12;secs[0].removeChild(probe);
+ secs.forEach(function(w,wi){
+  [].slice.call(w.querySelectorAll('[data-estft]')).forEach(function(e){e.parentNode.removeChild(e);});
+  w.style.position='relative';
+  [].slice.call(w.querySelectorAll('thead')).forEach(function(t){t.style.display='table-row-group';});
+  var base=function(){return (wi===0?w.parentNode:w).getBoundingClientRect().top;};
+  var hdr=w.querySelector('thead tr');
+  [].slice.call(w.querySelectorAll('tbody tr,.print-totals')).forEach(function(u){
+   var r=u.getBoundingClientRect(),top=r.top-base(),bot=r.bottom-base(),pg=Math.floor(top/PH),lim=(pg+1)*PH-FH;
+   if(bot<=lim||r.height>PH-FH-80)return;
+   var need=Math.max(1,Math.floor((pg+1)*PH-top)-3),sp;
+   if(u.tagName==='TR'){sp=document.createElement('tr');sp.setAttribute('data-sp','1');sp.style.pageBreakInside='auto';sp.style.breakInside='auto';sp.innerHTML='<td colspan="6" style="height:'+need+'px;padding:0;border:0"></td>';u.parentNode.insertBefore(sp,u);
+    if(hdr&&!u.querySelector('td[colspan="6"]')){var h2=hdr.cloneNode(true);h2.setAttribute('data-sp','1');u.parentNode.insertBefore(h2,u);}}
+   else{sp=document.createElement('div');sp.setAttribute('data-sp','1');sp.style.height=need+'px';u.parentNode.insertBefore(sp,u);}
+  });
+  var off=(wi===0?w.getBoundingClientRect().top-w.parentNode.getBoundingClientRect().top:0);
+  var n=Math.max(1,Math.ceil((off+w.scrollHeight)/PH-0.02));
+  w.style.minHeight=(n*PH-off)+'px';w.style.boxSizing='border-box';
+  for(var i=0;i<n;i++){var f=document.createElement('div');f.setAttribute('data-estft','1');f.style.cssText='position:absolute;left:0;right:0;bottom:'+((n-1-i)*PH)+'px';f.innerHTML=ftrHtml;w.appendChild(f);}
+ });
+};
 ERP.addSection=function(){if(typeof addCustomPage==='function'){addCustomPage();var l=document.querySelector('#ped-custom-pages');if(l&&l.scrollIntoView)setTimeout(function(){l.scrollIntoView({behavior:'smooth',block:'end'});},120);}};
 ERP.set=function(w,list,i,k,v){var o=O(w);if(i<0){o[list]=o[list]||{};o[list][k]=v;}else o[list][i][k]=v;};
 ERP.tog=function(w,k,c){O(w).on=O(w).on||{};O(w).on[k]=!!c;};
